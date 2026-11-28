@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.4](https://github.com/thoughts-on-things/vantage-mc/compare/v0.15.3...v0.15.4) (2026-11-28)
+
+
+### Bug Fixes
+
+* render Minecraft 26.3 default block states and 26.4 z rotations ([#119](https://github.com/thoughts-on-things/vantage-mc/issues/119)) ([d05584d](https://github.com/thoughts-on-things/vantage-mc/commit/d05584d03fbdc831e24eb0b84332c313076fc507))
+
+
+### Performance
+
+* **render:** ~30% faster renders, fix render-lifetime memory leaks ([#115](https://github.com/thoughts-on-things/vantage-mc/issues/115)) ([4fdbd62](https://github.com/thoughts-on-things/vantage-mc/commit/4fdbd62d0eb03f8dfbe6f9c62ee2a2f53bdab30c))
+
 ## [0.15.3](https://github.com/thoughts-on-things/vantage-mc/compare/v0.15.2...v0.15.3) (2026-11-21)
 
 

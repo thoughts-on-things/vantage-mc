@@ -1971,14 +1971,20 @@ fn bake(arena: std.mem.Allocator, name: []const u8, state: []const u8, resolver:
                 // model can't express the mirror an x=180 flip introduces.
                 const xk = (@as(usize, rm.x) / 90) % 4;
                 const yk = (@as(usize, rm.y) / 90) % 4;
+                const zk = (@as(usize, rm.z) / 90) % 4;
                 var lock: usize = 0;
                 if (rm.uvlock) {
-                    if (yk != 0 and xk == 0) {
+                    if (yk != 0 and xk == 0 and zk == 0) {
                         if (tf.dir == .up) lock = (4 - yk) % 4;
                         if (tf.dir == .down) lock = yk;
-                    } else if (xk != 0 and yk == 0) {
+                    } else if (xk != 0 and yk == 0 and zk == 0) {
                         if (tf.dir == .west) lock = xk;
                         if (tf.dir == .east) lock = (4 - xk) % 4;
+                    } else if (zk != 0 and xk == 0 and yk == 0) {
+                        // Same negative-angle convention as x and y, so the
+                        // same rule on the z-parallel faces (26.4+).
+                        if (tf.dir == .north) lock = zk;
+                        if (tf.dir == .south) lock = (4 - zk) % 4;
                     }
                 }
                 const uvsteps: usize = ((@as(usize, mf.rotation) / 90) + lock) % 4;

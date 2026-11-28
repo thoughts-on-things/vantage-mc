@@ -32,7 +32,7 @@ function commandVersion(command, args = ['--version']) {
 }
 
 function checkNode() {
-  // Mirrors package.json engines (tsup 9 / Vitest 5): ^22.18 || ^24.11 || >=26.
+  // Mirrors package.json engines (Vitest 5): ^22.18 || ^24.11 || >=26.
   const [major, minor] = process.versions.node.split('.').map(Number);
   const supported = (major === 22 && minor >= 18) || (major === 24 && minor >= 11) || major >= 26;
   if (!supported) {

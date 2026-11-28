@@ -301,7 +301,7 @@ consumer in [`demo/`](./demo/main.tsx)).
 npm install
 npm run dev        # Vite dev server at http://127.0.0.1:8753 (serves public/)
 npm run typecheck  # tsc --noEmit
-npm run build      # tsup → dist/ (ESM + .d.ts for each entry)
+npm run build      # tsdown → dist/ (ESM + .d.ts for each entry)
 ```
 
 From the repo root the [`Justfile`](../Justfile) wraps the loop:

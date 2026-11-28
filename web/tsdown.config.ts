@@ -1,4 +1,4 @@
-import { defineConfig } from 'tsup';
+import { defineConfig } from 'tsdown';
 
 // Three entry points, each its own importable subpath:
 //   @thoughts-on-things/vantage-mc/core  — isomorphic binary-format decoder
@@ -11,8 +11,10 @@ export default defineConfig({
     'three/index': 'src/three/index.ts',
     'react/index': 'src/react/index.ts',
   },
-  format: ['esm'],
+  format: 'esm',
   target: 'es2022',
+  platform: 'neutral',
+  fixedExtension: false,
   dts: true,
   clean: true,
   treeshake: true,

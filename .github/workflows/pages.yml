@@ -30,7 +30,7 @@ concurrency:
 env:
   # The client-jar version the demo world's textures come from. The demo save
   # is a 1.21-era world; any release from then on renders it correctly.
-  MC_VERSION: "26.2"
+  MC_VERSION: "26.3"
 
 jobs:
   build:

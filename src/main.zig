@@ -469,8 +469,8 @@ fn runResolve(init: std.process.Init, a: std.mem.Allocator, args: []const []cons
 
     std.debug.print("block: {s}\nstate: {s}\nassets: {s}\nparts: {d}\n", .{ block, state, root, parts.len });
     for (parts, 0..) |rm, pi| {
-        std.debug.print("\npart[{d}]  rot(x={d},y={d}) uvlock={}  elements={d}\n", .{
-            pi, rm.x, rm.y, rm.uvlock, rm.elements.len,
+        std.debug.print("\npart[{d}]  rot(x={d},y={d},z={d}) uvlock={}  elements={d}\n", .{
+            pi, rm.x, rm.y, rm.z, rm.uvlock, rm.elements.len,
         });
         for (rm.elements, 0..) |el, ei| {
             std.debug.print("  element[{d}] from({d:.0},{d:.0},{d:.0}) to({d:.0},{d:.0},{d:.0})\n", .{

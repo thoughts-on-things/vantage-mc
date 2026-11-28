@@ -1952,7 +1952,7 @@ fn bake(arena: std.mem.Allocator, name: []const u8, state: []const u8, resolver:
                 // The cullface direction must rotate with the model, or rotated
                 // blocks (logs, deepslate axis variants) cull against the wrong
                 // neighbor and punch holes.
-                const cull: ?model.Dir = if (mf.cullface) |cf| rotateDir(cf, rm.x, rm.y) else null;
+                const cull: ?model.Dir = if (mf.cullface) |cf| rotateDir(cf, rm.x, rm.y, rm.z) else null;
                 // AO only on cullface-bearing faces (real exposed block faces);
                 // cross/plant billboards have no cullface and stay full-bright.
                 const ao_on = mf.cullface != null;
@@ -1992,7 +1992,7 @@ fn bake(arena: std.mem.Allocator, name: []const u8, state: []const u8, resolver:
                     };
                     var n = [3]f32{ @floatFromInt(tf.n[0]), @floatFromInt(tf.n[1]), @floatFromInt(tf.n[2]) };
                     if (el.rotation) |er| applyElementRot(&p, &n, er);
-                    rotate(&p, &n, rm.x, rm.y);
+                    rotate(&p, &n, rm.x, rm.y, rm.z);
                     if (ao_on) bf.ao_off[i] = cornerAoOffsets(n, p);
                     const uvsel = tf.uvsel[(i + uvsteps) % 4];
                     const u: f32 = @floatCast((if (uvsel[0] == 1) mf.uv[2] else mf.uv[0]) / 16.0);
@@ -2858,7 +2858,7 @@ fn specialCullFace(cuboid: SpecialCuboid, dir: model.Dir, xrot: u16, yrot: u16) 
         .west => cuboid.lo[0] == 0,
         .east => cuboid.hi[0] == 1,
     };
-    return if (touches_boundary) rotateDir(dir, xrot, yrot) else null;
+    return if (touches_boundary) rotateDir(dir, xrot, yrot, 0) else null;
 }
 
 test "special cuboids cull only rotated cell-boundary faces" {
@@ -2899,7 +2899,7 @@ fn appendOrientedCuboid(
                 if (cs[2] == 1) cuboid.hi[2] else cuboid.lo[2],
             };
             var n = [3]f32{ @floatFromInt(tf.n[0]), @floatFromInt(tf.n[1]), @floatFromInt(tf.n[2]) };
-            rotate(&p, &n, xrot, yrot);
+            rotate(&p, &n, xrot, yrot, 0);
             bf.verts[i] = .{
                 .pos = p,
                 .uv = .{ @floatFromInt(tf.uvsel[i][0]), @floatFromInt(tf.uvsel[i][1]) },
@@ -3169,13 +3169,15 @@ fn vecToDir(v: [3]f32) model.Dir {
     return if (v[2] > 0) .south else .north;
 }
 
-/// Rotate a face direction by the model's x/y rotation (same convention as the
-/// geometry rotation), so cullface stays aligned with the rotated face.
-fn rotateDir(dir: model.Dir, xdeg: u16, ydeg: u16) model.Dir {
+/// Rotate a face direction by the model's z/x/y rotation (same convention as
+/// the geometry rotation), so cullface stays aligned with the rotated face.
+fn rotateDir(dir: model.Dir, xdeg: u16, ydeg: u16, zdeg: u16) model.Dir {
     const xk: u2 = @intCast((xdeg / 90) % 4);
     const yk: u2 = @intCast((ydeg / 90) % 4);
-    if (xk == 0 and yk == 0) return dir;
+    const zk: u2 = @intCast((zdeg / 90) % 4);
+    if (xk == 0 and yk == 0 and zk == 0) return dir;
     var v = dirVecF(dir);
+    rotAxis(&v, .z, zk, false);
     rotAxis(&v, .x, xk, false);
     rotAxis(&v, .y, yk, false);
     return vecToDir(v);
@@ -3255,18 +3257,23 @@ fn rotAxisAngle(v: *[3]f32, ax: u2, c: f32, s: f32) void {
 }
 
 /// Rotate position and normal around the block center (0.5) by the blockstate
-/// variant's x then y rotation (degrees, multiples of 90).
-fn rotate(p: *[3]f32, n: *[3]f32, xdeg: u16, ydeg: u16) void {
+/// variant's z, then x, then y rotation (degrees, multiples of 90). Minecraft
+/// 26.4 added `z` (icicles use z=180 alone); applying it first extends the
+/// existing x-then-y order, but no vanilla state combines z with x or y yet.
+fn rotate(p: *[3]f32, n: *[3]f32, xdeg: u16, ydeg: u16, zdeg: u16) void {
     const xk: u2 = @intCast((xdeg / 90) % 4);
     const yk: u2 = @intCast((ydeg / 90) % 4);
-    if (xk == 0 and yk == 0) return;
+    const zk: u2 = @intCast((zdeg / 90) % 4);
+    if (xk == 0 and yk == 0 and zk == 0) return;
+    rotAxis(p, .z, zk, true);
+    rotAxis(n, .z, zk, false);
     rotAxis(p, .x, xk, true);
     rotAxis(n, .x, xk, false);
     rotAxis(p, .y, yk, true);
     rotAxis(n, .y, yk, false);
 }
 
-const Axis = enum { x, y };
+const Axis = enum { x, y, z };
 fn rotAxis(v: *[3]f32, axis: Axis, k: u2, recenter: bool) void {
     const c: f32 = if (recenter) 0.5 else 0.0;
     // Work on a local copy centered at origin (normals use c=0).
@@ -3293,6 +3300,15 @@ fn rotAxis(v: *[3]f32, axis: Axis, k: u2, recenter: bool) void {
                 const nz = px;
                 px = nx;
                 pz = nz;
+            },
+            // Blockstate z+90 (26.4+) follows the same negative-angle rule as
+            // x and y (vanilla rotates by -angle about each axis):
+            // (x, y, z) -> (y, -x, z): up -> east, and z=180 flips up -> down.
+            .z => {
+                const nx = py;
+                const ny = -px;
+                px = nx;
+                py = ny;
             },
         }
     }
@@ -3357,16 +3373,21 @@ test "cornerAoOffsets samples the right in-plane neighbours" {
 test "rotateDir matches the geometry/normal rotation convention" {
     // Vanilla conventions: x=90 tips up -> north (barrel facing=up is the
     // default model, facing=north is x=90); y=90 turns north -> east (ladder).
-    try std.testing.expectEqual(model.Dir.up, rotateDir(.up, 0, 0));
-    try std.testing.expectEqual(model.Dir.north, rotateDir(.up, 90, 0));
-    try std.testing.expectEqual(model.Dir.east, rotateDir(.north, 0, 90));
+    try std.testing.expectEqual(model.Dir.up, rotateDir(.up, 0, 0, 0));
+    try std.testing.expectEqual(model.Dir.north, rotateDir(.up, 90, 0, 0));
+    try std.testing.expectEqual(model.Dir.east, rotateDir(.north, 0, 90, 0));
     // Cross-check directly against the normal rotation used for geometry.
     for ([_]model.Dir{ .down, .up, .north, .south, .west, .east }) |d| {
         var n = dirVecF(d);
         rotAxis(&n, .x, 1, false);
         rotAxis(&n, .y, 1, false);
-        try std.testing.expectEqual(vecToDir(n), rotateDir(d, 90, 90));
+        try std.testing.expectEqual(vecToDir(n), rotateDir(d, 90, 90, 0));
     }
+    // 26.4's z rotation: icicles hang from the ceiling by default and use
+    // z=180 to stand on the floor.
+    try std.testing.expectEqual(model.Dir.down, rotateDir(.up, 0, 0, 180));
+    try std.testing.expectEqual(model.Dir.east, rotateDir(.up, 0, 0, 90));
+    try std.testing.expectEqual(model.Dir.north, rotateDir(.north, 0, 0, 90));
 }
 
 test "greedyMerge covers a uniform field with one rectangle" {

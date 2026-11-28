@@ -1962,31 +1962,7 @@ fn bake(arena: std.mem.Allocator, name: []const u8, state: []const u8, resolver:
                 // `uvlock` counter-rotates faces *parallel to the rotation axis*
                 // so their texture stays world-aligned while the geometry turns
                 // (stair/slab tops keep their grain when the block faces east).
-                // Cycle counts were derived from the corner/uvsel tables and the
-                // documented rotation convention (y+90: north→east from above;
-                // x+90: up→north): the +normal face counter-cycles, the −normal
-                // face cycles forward. Faces perpendicular to the axis relocate
-                // without spinning, so they need no correction. Combined x+y
-                // rotations (top-half stairs) are left uncorrected — the cycle
-                // model can't express the mirror an x=180 flip introduces.
-                const xk = (@as(usize, rm.x) / 90) % 4;
-                const yk = (@as(usize, rm.y) / 90) % 4;
-                const zk = (@as(usize, rm.z) / 90) % 4;
-                var lock: usize = 0;
-                if (rm.uvlock) {
-                    if (yk != 0 and xk == 0 and zk == 0) {
-                        if (tf.dir == .up) lock = (4 - yk) % 4;
-                        if (tf.dir == .down) lock = yk;
-                    } else if (xk != 0 and yk == 0 and zk == 0) {
-                        if (tf.dir == .west) lock = xk;
-                        if (tf.dir == .east) lock = (4 - xk) % 4;
-                    } else if (zk != 0 and xk == 0 and yk == 0) {
-                        // Same negative-angle convention as x and y, so the
-                        // same rule on the z-parallel faces (26.4+).
-                        if (tf.dir == .north) lock = zk;
-                        if (tf.dir == .south) lock = (4 - zk) % 4;
-                    }
-                }
+                const lock: usize = if (rm.uvlock) uvLockSteps(tf.dir, rm.x, rm.y, rm.z) else 0;
                 const uvsteps: usize = ((@as(usize, mf.rotation) / 90) + lock) % 4;
                 var bf: BakedFace = .{ .verts = undefined, .layer = layer, .tint = tint, .cull = cull, .ao = ao_on };
                 for (0..4) |i| {
@@ -3148,6 +3124,30 @@ fn emitBaked(arena: std.mem.Allocator, mesh: *Mesh2, ctx: *const MeshCtx, wx: f3
     mesh.vertex_count += 4;
 }
 
+/// Extra uv corner cycles that keep a `uvlock` face's texture world-aligned.
+/// Only faces parallel to a single-axis rotation need one: the +normal face
+/// counter-cycles, the −normal face cycles forward (derived from the corner and
+/// uvsel tables and the shared negative-angle rotation convention; the
+/// "uvlock keeps faces parallel to the axis world-aligned" test checks it).
+/// Faces perpendicular to the axis relocate without spinning. Combined
+/// rotations (top-half stairs) are left uncorrected: the cycle model can't
+/// express the mirror an x=180 flip introduces.
+fn uvLockSteps(dir: model.Dir, xdeg: u16, ydeg: u16, zdeg: u16) usize {
+    const xk = (@as(usize, xdeg) / 90) % 4;
+    const yk = (@as(usize, ydeg) / 90) % 4;
+    const zk = (@as(usize, zdeg) / 90) % 4;
+    // Exactly one axis may turn; faces on that axis are (+normal, −normal).
+    const turns, const plus: model.Dir, const minus: model.Dir = blk: {
+        if (xk == 0 and zk == 0 and yk != 0) break :blk .{ yk, .up, .down };
+        if (yk == 0 and zk == 0 and xk != 0) break :blk .{ xk, .east, .west };
+        if (xk == 0 and yk == 0 and zk != 0) break :blk .{ zk, .south, .north };
+        return 0;
+    };
+    if (dir == plus) return (4 - turns) % 4;
+    if (dir == minus) return turns;
+    return 0;
+}
+
 fn texFaceFor(dir: model.Dir) TexFace {
     for (tex_faces) |tf| {
         if (tf.dir == dir) return tf;
@@ -3394,6 +3394,71 @@ test "rotateDir matches the geometry/normal rotation convention" {
     try std.testing.expectEqual(model.Dir.down, rotateDir(.up, 0, 0, 180));
     try std.testing.expectEqual(model.Dir.east, rotateDir(.up, 0, 0, 90));
     try std.testing.expectEqual(model.Dir.north, rotateDir(.north, 0, 0, 90));
+}
+
+test "z rotation turns positions about the block center" {
+    // An off-center point on the model's +x side, normal pointing east.
+    var p = [3]f32{ 1.0, 0.25, 0.5 };
+    var n = [3]f32{ 1, 0, 0 };
+    rotate(&p, &n, 0, 0, 90);
+    // (x, y, z) -> (y, -x, z) about (0.5, 0.5, 0.5): east -> down.
+    try std.testing.expectApproxEqAbs(@as(f32, 0.25), p[0], 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), p[1], 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), p[2], 1e-6);
+    try std.testing.expectEqual(model.Dir.down, vecToDir(n));
+
+    // z=180: a ceiling icicle's tip (bottom center) ends up at the top.
+    p = .{ 0.5, 0.0, 0.5 };
+    n = .{ 0, -1, 0 };
+    rotate(&p, &n, 0, 0, 180);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), p[0], 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), p[1], 1e-6);
+    try std.testing.expectEqual(model.Dir.up, vecToDir(n));
+}
+
+/// World-space direction in which a baked face's texture `u` (and `v`) grows,
+/// for a unit face rotated by (x, y, z) with `steps` extra uv corner cycles.
+fn faceUvAxes(dir: model.Dir, xdeg: u16, ydeg: u16, zdeg: u16, steps: usize) [2][3]f32 {
+    const tf = texFaceFor(dir);
+    var axes: [2][3]f32 = .{ .{ 0, 0, 0 }, .{ 0, 0, 0 } };
+    for (0..4) |i| {
+        const cs = tf.corners[i];
+        var p = [3]f32{ @floatFromInt(cs[0]), @floatFromInt(cs[1]), @floatFromInt(cs[2]) };
+        var n = dirVecF(dir);
+        rotate(&p, &n, xdeg, ydeg, zdeg);
+        const uvsel = tf.uvsel[(i + steps) % 4];
+        for (0..2) |k| {
+            const w: f32 = if (uvsel[k] == 1) 1 else -1;
+            for (0..3) |c| axes[k][c] += w * p[c];
+        }
+    }
+    return axes;
+}
+
+test "uvlock keeps faces parallel to the axis world-aligned" {
+    const Case = struct { faces: [2]model.Dir, x: u16, y: u16, z: u16 };
+    const cases = [_]Case{
+        .{ .faces = .{ .up, .down }, .x = 0, .y = 90, .z = 0 },
+        .{ .faces = .{ .east, .west }, .x = 90, .y = 0, .z = 0 },
+        .{ .faces = .{ .north, .south }, .x = 0, .y = 0, .z = 90 },
+    };
+    for (cases) |c| {
+        for (1..4) |k| {
+            const q: u16 = @intCast(k);
+            const x = c.x * q;
+            const y = c.y * q;
+            const z = c.z * q;
+            for (c.faces) |dir| {
+                // A face parallel to the axis stays put, and its texture
+                // should read exactly as it does unrotated.
+                try std.testing.expectEqual(dir, rotateDir(dir, x, y, z));
+                const want = faceUvAxes(dir, 0, 0, 0, 0);
+                const got = faceUvAxes(dir, x, y, z, uvLockSteps(dir, x, y, z));
+                for (0..2) |a| for (0..3) |i|
+                    try std.testing.expectApproxEqAbs(want[a][i], got[a][i], 1e-5);
+            }
+        }
+    }
 }
 
 test "greedyMerge covers a uniform field with one rectangle" {

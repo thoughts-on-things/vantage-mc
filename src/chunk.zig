@@ -14,6 +14,7 @@
 
 const std = @import("std");
 const nbt = @import("nbt.zig");
+const block_defaults = @import("block_defaults.zig");
 
 pub const SECTION_DIM = 16;
 pub const SECTION_BLOCKS = SECTION_DIM * SECTION_DIM * SECTION_DIM; // 4096
@@ -171,8 +172,10 @@ const PaletteEntry = struct { name: []const u8, state: []const u8, known: bool }
 ///   - compound `{Name, Properties}` (1.18 .. 26.3 snapshot 6)
 ///   - compound `{id, properties}` (26.3 snapshot 7+)
 ///   - string `"minecraft:stone"`: 26.3+ compact form for a block's default
-///     state. We don't know each block's default properties, so the state key
-///     is "" and the model resolver falls back to its default variant.
+///     state. The save doesn't spell the default out, so the state key comes
+///     from the generated vanilla table (`"minecraft:oak_log"` → `axis=y`).
+///     Unknown (modded) blocks keep "", and the model resolver falls back to
+///     its default variant.
 ///   - compound `{"": "minecraft:stone"}`: the same compact string inside a
 ///     palette that also holds compounds. NBT lists are homogeneous, so since
 ///     25w09a mixed lists wrap non-compound elements in an empty-key compound.
@@ -180,10 +183,10 @@ const PaletteEntry = struct { name: []const u8, state: []const u8, known: bool }
 fn decodePaletteEntry(arena: std.mem.Allocator, p: nbt.Tag) Error!PaletteEntry {
     const unknown: PaletteEntry = .{ .name = "minecraft:air", .state = "", .known = false };
     switch (p) {
-        .string => |s| return .{ .name = s, .state = "", .known = true },
+        .string => |s| return defaultEntry(s),
         .compound => |c| {
             if (c.len == 1 and c[0].name.len == 0 and c[0].tag == .string)
-                return .{ .name = c[0].tag.string, .state = "", .known = true };
+                return defaultEntry(c[0].tag.string);
             const n = nbt.get(c, "id") orelse nbt.get(c, "Name") orelse return unknown;
             if (n.* != .string) return unknown;
             var state: []const u8 = "";
@@ -194,6 +197,11 @@ fn decodePaletteEntry(arena: std.mem.Allocator, p: nbt.Tag) Error!PaletteEntry {
         },
         else => return unknown,
     }
+}
+
+/// A palette entry for a block stored in its default state (bare name).
+fn defaultEntry(name: []const u8) PaletteEntry {
+    return .{ .name = name, .state = block_defaults.map.get(name) orelse "", .known = true };
 }
 
 /// Build a normalized state key from a block's `Properties` compound: each
@@ -464,7 +472,13 @@ test "decode accepts an all-string compact palette" {
     defer arena_state.deinit();
     const a = arena_state.allocator();
 
-    var palette = [_]nbt.Tag{ .{ .string = "minecraft:stone" }, .{ .string = "minecraft:dirt" } };
+    var palette = [_]nbt.Tag{
+        .{ .string = "minecraft:stone" },
+        .{ .string = "minecraft:dirt" },
+        .{ .string = "minecraft:oak_log" },
+        .{ .string = "minecraft:oak_stairs" },
+        .{ .string = "examplemod:widget" },
+    };
     var data: [SECTION_BLOCKS * 4 / 64]i64 = @splat(0);
     var block_states = [_]nbt.Entry{
         .{ .name = "palette", .tag = .{ .list = .{ .elem = .string, .items = &palette } } },
@@ -482,5 +496,11 @@ test "decode accepts an all-string compact palette" {
     const ch = try decode(a, &root);
     try std.testing.expectEqualStrings("minecraft:stone", ch.sections[0].names[0]);
     try std.testing.expectEqualStrings("minecraft:dirt", ch.sections[0].names[1]);
+    // A bare name is the block's default state, not its first blockstate variant.
+    try std.testing.expectEqualStrings("", ch.sections[0].states[0]);
+    try std.testing.expectEqualStrings("axis=y", ch.sections[0].states[2]);
+    try std.testing.expectEqualStrings("facing=north,half=bottom,shape=straight,waterlogged=false", ch.sections[0].states[3]);
+    // Blocks the vanilla table doesn't know keep the resolver's fallback.
+    try std.testing.expectEqualStrings("", ch.sections[0].states[4]);
     try std.testing.expectEqual(@as(usize, 0), ch.unknown_palette_entries);
 }

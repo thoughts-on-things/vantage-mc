@@ -78,6 +78,8 @@ pub const ResolvedModel = struct {
     /// Whole-model rotation from the blockstate variant (degrees).
     x: u16 = 0,
     y: u16 = 0,
+    /// Minecraft 26.4+.
+    z: u16 = 0,
     uvlock: bool = false,
 };
 
@@ -170,7 +172,7 @@ pub const Resolver = struct {
         return out.toOwnedSlice(self.arena);
     }
 
-    /// An "apply"/variant value: an object {model,x,y,uvlock} or an array of them
+    /// An "apply"/variant value: an object {model,x,y,z,uvlock} or an array of them
     /// (we take the first). Resolves the referenced model.
     fn resolveApply(self: Resolver, value: json.Value) !ResolvedModel {
         const o = switch (value) {
@@ -195,6 +197,7 @@ pub const Resolver = struct {
             .elements = elements,
             .x = @intCast(asInt(o.get("x"), 0)),
             .y = @intCast(asInt(o.get("y"), 0)),
+            .z = @intCast(asInt(o.get("z"), 0)),
             .uvlock = asBool(o.get("uvlock"), false),
         };
     }

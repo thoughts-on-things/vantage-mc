@@ -1952,7 +1952,7 @@ fn bake(arena: std.mem.Allocator, name: []const u8, state: []const u8, resolver:
                 // The cullface direction must rotate with the model, or rotated
                 // blocks (logs, deepslate axis variants) cull against the wrong
                 // neighbor and punch holes.
-                const cull: ?model.Dir = if (mf.cullface) |cf| rotateDir(cf, rm.x, rm.y) else null;
+                const cull: ?model.Dir = if (mf.cullface) |cf| rotateDir(cf, rm.x, rm.y, rm.z) else null;
                 // AO only on cullface-bearing faces (real exposed block faces);
                 // cross/plant billboards have no cullface and stay full-bright.
                 const ao_on = mf.cullface != null;
@@ -1962,25 +1962,7 @@ fn bake(arena: std.mem.Allocator, name: []const u8, state: []const u8, resolver:
                 // `uvlock` counter-rotates faces *parallel to the rotation axis*
                 // so their texture stays world-aligned while the geometry turns
                 // (stair/slab tops keep their grain when the block faces east).
-                // Cycle counts were derived from the corner/uvsel tables and the
-                // documented rotation convention (y+90: north→east from above;
-                // x+90: up→north): the +normal face counter-cycles, the −normal
-                // face cycles forward. Faces perpendicular to the axis relocate
-                // without spinning, so they need no correction. Combined x+y
-                // rotations (top-half stairs) are left uncorrected — the cycle
-                // model can't express the mirror an x=180 flip introduces.
-                const xk = (@as(usize, rm.x) / 90) % 4;
-                const yk = (@as(usize, rm.y) / 90) % 4;
-                var lock: usize = 0;
-                if (rm.uvlock) {
-                    if (yk != 0 and xk == 0) {
-                        if (tf.dir == .up) lock = (4 - yk) % 4;
-                        if (tf.dir == .down) lock = yk;
-                    } else if (xk != 0 and yk == 0) {
-                        if (tf.dir == .west) lock = xk;
-                        if (tf.dir == .east) lock = (4 - xk) % 4;
-                    }
-                }
+                const lock: usize = if (rm.uvlock) uvLockSteps(tf.dir, rm.x, rm.y, rm.z) else 0;
                 const uvsteps: usize = ((@as(usize, mf.rotation) / 90) + lock) % 4;
                 var bf: BakedFace = .{ .verts = undefined, .layer = layer, .tint = tint, .cull = cull, .ao = ao_on };
                 for (0..4) |i| {
@@ -1992,7 +1974,7 @@ fn bake(arena: std.mem.Allocator, name: []const u8, state: []const u8, resolver:
                     };
                     var n = [3]f32{ @floatFromInt(tf.n[0]), @floatFromInt(tf.n[1]), @floatFromInt(tf.n[2]) };
                     if (el.rotation) |er| applyElementRot(&p, &n, er);
-                    rotate(&p, &n, rm.x, rm.y);
+                    rotate(&p, &n, rm.x, rm.y, rm.z);
                     if (ao_on) bf.ao_off[i] = cornerAoOffsets(n, p);
                     const uvsel = tf.uvsel[(i + uvsteps) % 4];
                     const u: f32 = @floatCast((if (uvsel[0] == 1) mf.uv[2] else mf.uv[0]) / 16.0);
@@ -2858,7 +2840,7 @@ fn specialCullFace(cuboid: SpecialCuboid, dir: model.Dir, xrot: u16, yrot: u16) 
         .west => cuboid.lo[0] == 0,
         .east => cuboid.hi[0] == 1,
     };
-    return if (touches_boundary) rotateDir(dir, xrot, yrot) else null;
+    return if (touches_boundary) rotateDir(dir, xrot, yrot, 0) else null;
 }
 
 test "special cuboids cull only rotated cell-boundary faces" {
@@ -2899,7 +2881,7 @@ fn appendOrientedCuboid(
                 if (cs[2] == 1) cuboid.hi[2] else cuboid.lo[2],
             };
             var n = [3]f32{ @floatFromInt(tf.n[0]), @floatFromInt(tf.n[1]), @floatFromInt(tf.n[2]) };
-            rotate(&p, &n, xrot, yrot);
+            rotate(&p, &n, xrot, yrot, 0);
             bf.verts[i] = .{
                 .pos = p,
                 .uv = .{ @floatFromInt(tf.uvsel[i][0]), @floatFromInt(tf.uvsel[i][1]) },
@@ -3142,6 +3124,30 @@ fn emitBaked(arena: std.mem.Allocator, mesh: *Mesh2, ctx: *const MeshCtx, wx: f3
     mesh.vertex_count += 4;
 }
 
+/// Extra uv corner cycles that keep a `uvlock` face's texture world-aligned.
+/// Only faces parallel to a single-axis rotation need one: the +normal face
+/// counter-cycles, the −normal face cycles forward (derived from the corner and
+/// uvsel tables and the shared negative-angle rotation convention; the
+/// "uvlock keeps faces parallel to the axis world-aligned" test checks it).
+/// Faces perpendicular to the axis relocate without spinning. Combined
+/// rotations (top-half stairs) are left uncorrected: the cycle model can't
+/// express the mirror an x=180 flip introduces.
+fn uvLockSteps(dir: model.Dir, xdeg: u16, ydeg: u16, zdeg: u16) usize {
+    const xk = (@as(usize, xdeg) / 90) % 4;
+    const yk = (@as(usize, ydeg) / 90) % 4;
+    const zk = (@as(usize, zdeg) / 90) % 4;
+    // Exactly one axis may turn; faces on that axis are (+normal, −normal).
+    const turns, const plus: model.Dir, const minus: model.Dir = blk: {
+        if (xk == 0 and zk == 0 and yk != 0) break :blk .{ yk, .up, .down };
+        if (yk == 0 and zk == 0 and xk != 0) break :blk .{ xk, .east, .west };
+        if (xk == 0 and yk == 0 and zk != 0) break :blk .{ zk, .south, .north };
+        return 0;
+    };
+    if (dir == plus) return (4 - turns) % 4;
+    if (dir == minus) return turns;
+    return 0;
+}
+
 fn texFaceFor(dir: model.Dir) TexFace {
     for (tex_faces) |tf| {
         if (tf.dir == dir) return tf;
@@ -3169,13 +3175,15 @@ fn vecToDir(v: [3]f32) model.Dir {
     return if (v[2] > 0) .south else .north;
 }
 
-/// Rotate a face direction by the model's x/y rotation (same convention as the
-/// geometry rotation), so cullface stays aligned with the rotated face.
-fn rotateDir(dir: model.Dir, xdeg: u16, ydeg: u16) model.Dir {
+/// Rotate a face direction by the model's z/x/y rotation (same convention as
+/// the geometry rotation), so cullface stays aligned with the rotated face.
+fn rotateDir(dir: model.Dir, xdeg: u16, ydeg: u16, zdeg: u16) model.Dir {
     const xk: u2 = @intCast((xdeg / 90) % 4);
     const yk: u2 = @intCast((ydeg / 90) % 4);
-    if (xk == 0 and yk == 0) return dir;
+    const zk: u2 = @intCast((zdeg / 90) % 4);
+    if (xk == 0 and yk == 0 and zk == 0) return dir;
     var v = dirVecF(dir);
+    rotAxis(&v, .z, zk, false);
     rotAxis(&v, .x, xk, false);
     rotAxis(&v, .y, yk, false);
     return vecToDir(v);
@@ -3255,18 +3263,23 @@ fn rotAxisAngle(v: *[3]f32, ax: u2, c: f32, s: f32) void {
 }
 
 /// Rotate position and normal around the block center (0.5) by the blockstate
-/// variant's x then y rotation (degrees, multiples of 90).
-fn rotate(p: *[3]f32, n: *[3]f32, xdeg: u16, ydeg: u16) void {
+/// variant's z, then x, then y rotation (degrees, multiples of 90). Minecraft
+/// 26.4 added `z` (icicles use z=180 alone); applying it first extends the
+/// existing x-then-y order, but no vanilla state combines z with x or y yet.
+fn rotate(p: *[3]f32, n: *[3]f32, xdeg: u16, ydeg: u16, zdeg: u16) void {
     const xk: u2 = @intCast((xdeg / 90) % 4);
     const yk: u2 = @intCast((ydeg / 90) % 4);
-    if (xk == 0 and yk == 0) return;
+    const zk: u2 = @intCast((zdeg / 90) % 4);
+    if (xk == 0 and yk == 0 and zk == 0) return;
+    rotAxis(p, .z, zk, true);
+    rotAxis(n, .z, zk, false);
     rotAxis(p, .x, xk, true);
     rotAxis(n, .x, xk, false);
     rotAxis(p, .y, yk, true);
     rotAxis(n, .y, yk, false);
 }
 
-const Axis = enum { x, y };
+const Axis = enum { x, y, z };
 fn rotAxis(v: *[3]f32, axis: Axis, k: u2, recenter: bool) void {
     const c: f32 = if (recenter) 0.5 else 0.0;
     // Work on a local copy centered at origin (normals use c=0).
@@ -3293,6 +3306,15 @@ fn rotAxis(v: *[3]f32, axis: Axis, k: u2, recenter: bool) void {
                 const nz = px;
                 px = nx;
                 pz = nz;
+            },
+            // Blockstate z+90 (26.4+) follows the same negative-angle rule as
+            // x and y (vanilla rotates by -angle about each axis):
+            // (x, y, z) -> (y, -x, z): up -> east, and z=180 flips up -> down.
+            .z => {
+                const nx = py;
+                const ny = -px;
+                px = nx;
+                py = ny;
             },
         }
     }
@@ -3357,15 +3379,85 @@ test "cornerAoOffsets samples the right in-plane neighbours" {
 test "rotateDir matches the geometry/normal rotation convention" {
     // Vanilla conventions: x=90 tips up -> north (barrel facing=up is the
     // default model, facing=north is x=90); y=90 turns north -> east (ladder).
-    try std.testing.expectEqual(model.Dir.up, rotateDir(.up, 0, 0));
-    try std.testing.expectEqual(model.Dir.north, rotateDir(.up, 90, 0));
-    try std.testing.expectEqual(model.Dir.east, rotateDir(.north, 0, 90));
+    try std.testing.expectEqual(model.Dir.up, rotateDir(.up, 0, 0, 0));
+    try std.testing.expectEqual(model.Dir.north, rotateDir(.up, 90, 0, 0));
+    try std.testing.expectEqual(model.Dir.east, rotateDir(.north, 0, 90, 0));
     // Cross-check directly against the normal rotation used for geometry.
     for ([_]model.Dir{ .down, .up, .north, .south, .west, .east }) |d| {
         var n = dirVecF(d);
         rotAxis(&n, .x, 1, false);
         rotAxis(&n, .y, 1, false);
-        try std.testing.expectEqual(vecToDir(n), rotateDir(d, 90, 90));
+        try std.testing.expectEqual(vecToDir(n), rotateDir(d, 90, 90, 0));
+    }
+    // 26.4's z rotation: icicles hang from the ceiling by default and use
+    // z=180 to stand on the floor.
+    try std.testing.expectEqual(model.Dir.down, rotateDir(.up, 0, 0, 180));
+    try std.testing.expectEqual(model.Dir.east, rotateDir(.up, 0, 0, 90));
+    try std.testing.expectEqual(model.Dir.north, rotateDir(.north, 0, 0, 90));
+}
+
+test "z rotation turns positions about the block center" {
+    // An off-center point on the model's +x side, normal pointing east.
+    var p = [3]f32{ 1.0, 0.25, 0.5 };
+    var n = [3]f32{ 1, 0, 0 };
+    rotate(&p, &n, 0, 0, 90);
+    // (x, y, z) -> (y, -x, z) about (0.5, 0.5, 0.5): east -> down.
+    try std.testing.expectApproxEqAbs(@as(f32, 0.25), p[0], 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), p[1], 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), p[2], 1e-6);
+    try std.testing.expectEqual(model.Dir.down, vecToDir(n));
+
+    // z=180: a ceiling icicle's tip (bottom center) ends up at the top.
+    p = .{ 0.5, 0.0, 0.5 };
+    n = .{ 0, -1, 0 };
+    rotate(&p, &n, 0, 0, 180);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), p[0], 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), p[1], 1e-6);
+    try std.testing.expectEqual(model.Dir.up, vecToDir(n));
+}
+
+/// World-space direction in which a baked face's texture `u` (and `v`) grows,
+/// for a unit face rotated by (x, y, z) with `steps` extra uv corner cycles.
+fn faceUvAxes(dir: model.Dir, xdeg: u16, ydeg: u16, zdeg: u16, steps: usize) [2][3]f32 {
+    const tf = texFaceFor(dir);
+    var axes: [2][3]f32 = .{ .{ 0, 0, 0 }, .{ 0, 0, 0 } };
+    for (0..4) |i| {
+        const cs = tf.corners[i];
+        var p = [3]f32{ @floatFromInt(cs[0]), @floatFromInt(cs[1]), @floatFromInt(cs[2]) };
+        var n = dirVecF(dir);
+        rotate(&p, &n, xdeg, ydeg, zdeg);
+        const uvsel = tf.uvsel[(i + steps) % 4];
+        for (0..2) |k| {
+            const w: f32 = if (uvsel[k] == 1) 1 else -1;
+            for (0..3) |c| axes[k][c] += w * p[c];
+        }
+    }
+    return axes;
+}
+
+test "uvlock keeps faces parallel to the axis world-aligned" {
+    const Case = struct { faces: [2]model.Dir, x: u16, y: u16, z: u16 };
+    const cases = [_]Case{
+        .{ .faces = .{ .up, .down }, .x = 0, .y = 90, .z = 0 },
+        .{ .faces = .{ .east, .west }, .x = 90, .y = 0, .z = 0 },
+        .{ .faces = .{ .north, .south }, .x = 0, .y = 0, .z = 90 },
+    };
+    for (cases) |c| {
+        for (1..4) |k| {
+            const q: u16 = @intCast(k);
+            const x = c.x * q;
+            const y = c.y * q;
+            const z = c.z * q;
+            for (c.faces) |dir| {
+                // A face parallel to the axis stays put, and its texture
+                // should read exactly as it does unrotated.
+                try std.testing.expectEqual(dir, rotateDir(dir, x, y, z));
+                const want = faceUvAxes(dir, 0, 0, 0, 0);
+                const got = faceUvAxes(dir, x, y, z, uvLockSteps(dir, x, y, z));
+                for (0..2) |a| for (0..3) |i|
+                    try std.testing.expectApproxEqAbs(want[a][i], got[a][i], 1e-5);
+            }
+        }
     }
 }
 

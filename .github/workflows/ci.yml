@@ -60,7 +60,7 @@ jobs:
 
   web:
     name: web (node ${{ matrix.node }})
-    # 22 is the documented floor (Vitest 5 and tsup 9 require ^22.18 ||
+    # 22 is the documented floor (Vitest 5 requires ^22.18 ||
     # ^24.11), 24 the current LTS — test both.
     strategy:
       fail-fast: false

@@ -90,7 +90,7 @@ cd web
 npm run dev        # Vite dev server at http://127.0.0.1:8753 (serves public/)
 npm run typecheck  # tsc --noEmit
 npm test           # vitest
-npm run build      # tsup → dist/
+npm run build      # tsdown → dist/
 ```
 
 `just render "<save>"` bakes tiles into `web/public/`, then `npm run dev`

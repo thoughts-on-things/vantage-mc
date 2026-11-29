@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0](https://github.com/thoughts-on-things/vantage-mc/compare/v0.15.4...v0.16.0) (2026-11-29)
+
+
+### Features
+
+* **site:** revamp the site with real renders, a new mark and shorter copy ([#120](https://github.com/thoughts-on-things/vantage-mc/issues/120)) ([297639d](https://github.com/thoughts-on-things/vantage-mc/commit/297639df6095cb3d4ba43115c48ede5fef846128))
+
+
+### Bug Fixes
+
+* **site:** hero keys, sheet focus, and small-screen panel placement ([#122](https://github.com/thoughts-on-things/vantage-mc/issues/122)) ([706d35f](https://github.com/thoughts-on-things/vantage-mc/commit/706d35fd8a05eaa2e3bdb28616b39593e7c812ba))
+
 ## [0.15.4](https://github.com/thoughts-on-things/vantage-mc/compare/v0.15.3...v0.15.4) (2026-11-28)
 
 

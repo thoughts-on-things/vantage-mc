@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import { tileKey, type SurfaceMap } from '../core/index.js';
 import { isSharedQuadIndex } from './terrain.js';
+import { FOG_METRIC_GLSL } from './materials.js';
 
 /** Impostor heightfield resolution per tile edge (cells; +1 sample apron).
  *  Sized for silhouettes: at 16 cells a 128-block tile's hills read as melted
@@ -167,6 +168,7 @@ export class ImpostorLayer {
         uFog: t['uFog']!,
         uFogCenter: t['uFogCenter']!,
         uFogRadial: t['uFogRadial']!,
+        uFogAxes: t['uFogAxes']!,
         uFogDensity: t['uFogDensity']!,
         uExposure: t['uExposure']!,
         uSaturation: t['uSaturation']!,
@@ -176,6 +178,7 @@ export class ImpostorLayer {
       vertexShader: /* glsl */ `
         uniform vec2 uFogCenter;
         uniform float uFogRadial;
+        ${FOG_METRIC_GLSL}
         out vec2 vUv;
         out float vFog;
         out vec3 vWorld;
@@ -184,7 +187,7 @@ export class ImpostorLayer {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorld = wp.xyz;
           vec4 mv = viewMatrix * wp;
-          vFog = mix(-mv.z, distance(wp.xz, uFogCenter), uFogRadial);
+          vFog = mix(-mv.z, fogMetric(wp.xz), uFogRadial);
           gl_Position = projectionMatrix * mv;
         }
       `,

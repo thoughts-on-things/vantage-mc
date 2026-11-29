@@ -12,6 +12,7 @@ export {
   type TileMeshes,
 } from './terrain.js';
 export { TileManager, type TileManagerOptions, type TileStats } from './tiles.js';
+export { type ViewShape } from './streaming.js';
 export {
   createTerrainMaterial,
   createWaterMaterial,

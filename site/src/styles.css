@@ -106,7 +106,7 @@ pre {
 .hero .reveal:nth-child(3) { animation-delay: 0.22s; }
 .hero .reveal:nth-child(4) { animation-delay: 0.34s; }
 .hero .reveal:nth-child(5) { animation-delay: 0.46s; }
-.hero-stats.reveal { animation-delay: 0.5s; }
+
 
 @keyframes rise {
   from {
@@ -1123,10 +1123,102 @@ pre {
 /* ---------- hero ---------- */
 
 .hero {
-  padding: clamp(56px, 10vh, 120px) var(--pad) 8px;
-  max-width: 920px;
-  margin-inline: auto;
-  text-align: center;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: min(94vh, 900px);
+  margin-top: -65px;
+  padding: 150px var(--pad) clamp(72px, 12vh, 128px);
+  overflow: hidden;
+}
+
+.hero-media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: #0f141c;
+}
+
+.hero-still,
+.hero-live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-still {
+  object-fit: cover;
+  object-position: 62% 50%;
+}
+
+/* The live world fades in over the still once its tiles have streamed. */
+.hero-live {
+  opacity: 0;
+  transition: opacity 1.8s ease;
+  pointer-events: none;
+}
+
+.hero-live-on {
+  opacity: 1;
+}
+
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(11, 14, 20, 0.94) 0%, rgba(11, 14, 20, 0.74) 34%, rgba(11, 14, 20, 0.12) 68%, transparent 100%),
+    linear-gradient(0deg, var(--bg) 0%, rgba(11, 14, 20, 0) 34%),
+    linear-gradient(180deg, rgba(11, 14, 20, 0.75) 0, rgba(11, 14, 20, 0) 160px);
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+}
+
+.hero-tag {
+  position: absolute;
+  z-index: 1;
+  right: var(--pad);
+  bottom: 30px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-dim);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+
+.hero-tag-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff5d5d;
+  box-shadow: 0 0 10px rgba(255, 93, 93, 0.8);
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+/* Phones: the text sits over the bottom of the picture, so the scrim rises
+   from the bottom instead of the left. */
+@media (max-width: 720px) {
+  .hero {
+    min-height: 92vh;
+    min-height: 92svh;
+    padding-bottom: 48px;
+  }
+  .hero-scrim {
+    background:
+      linear-gradient(0deg, var(--bg) 0%, rgba(11, 14, 20, 0.88) 42%, rgba(11, 14, 20, 0.25) 72%, rgba(11, 14, 20, 0.55) 100%);
+  }
+  .hero-tag {
+    display: none;
+  }
 }
 
 .badge {
@@ -1161,7 +1253,8 @@ pre {
 
 .hero-title {
   margin: 0;
-  font-size: clamp(42px, 7vw, 84px);
+  max-width: 11ch;
+  font-size: clamp(44px, 6.6vw, 92px);
   line-height: 1.02;
   letter-spacing: -0.028em;
   font-weight: 720;
@@ -1176,17 +1269,16 @@ pre {
 }
 
 .hero-sub {
-  max-width: 620px;
-  margin: 24px auto 0;
-  font-size: clamp(16px, 1.6vw, 18.5px);
-  color: var(--ink-dim);
+  max-width: 520px;
+  margin: 24px 0 0;
+  font-size: clamp(16px, 1.6vw, 19px);
+  color: #c2cfe3;
   text-wrap: pretty;
 }
 
 .hero-ctas {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 14px;
   margin-top: 36px;
 }
@@ -1267,43 +1359,43 @@ pre {
   background: rgba(224, 100, 91, 0.07);
 }
 
-.hero-stats {
+.stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  margin: 56px 0 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: calc(1160px + 2 * var(--pad));
+  margin: 0 auto;
+  padding: 0 var(--pad);
 }
 
-.hero-stats div {
-  padding: 18px 12px 15px;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--card);
+.stats div {
+  padding: 2px 0 2px 24px;
+  border-left: 1px solid var(--border-bright);
 }
 
-.hero-stats dd {
+.stats dd {
   margin: 0;
-  font-size: clamp(24px, 2.6vw, 30px);
-  font-weight: 720;
-  font-variation-settings: 'opsz' 40, 'wdth' 90;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
+  font-size: clamp(24px, 2.8vw, 36px);
+  font-weight: 700;
+  font-variation-settings: 'opsz' 48, 'wdth' 92;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
-.hero-stats dt {
-  margin-top: 4px;
-  font-size: 13px;
+.stats dt {
+  font-size: 14px;
   color: var(--ink-dim);
 }
 
 @media (max-width: 720px) {
-  .hero-stats {
+  .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    row-gap: 22px;
   }
-  .hero-stats dd {
-    font-size: clamp(19px, 5.6vw, 26px);
+  .stats div {
+    padding-left: 16px;
+  }
+  .stats dd {
+    font-size: clamp(21px, 6vw, 28px);
   }
 }
 
@@ -1700,18 +1792,15 @@ h2 em {
 .feature-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 14px;
+  gap: 36px 40px;
   margin-top: 40px;
   text-align: left;
 }
 
 .feature {
   grid-column: span 2;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--card);
-  padding: 26px 26px 28px;
-  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  padding: 22px 0 0;
+  border-top: 1px solid var(--border);
 }
 
 @media (max-width: 900px) {
@@ -1749,12 +1838,6 @@ h2 em {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-}
-
-.feature:hover {
-  background: var(--card-hover);
-  border-color: var(--border-bright);
-  transform: translateY(-2px);
 }
 
 .feature-icon {
@@ -2102,7 +2185,7 @@ h2 em {
 }
 
 /* Phones and single foldable screens: the site chrome keeps the top-left
-   corner and the biome legend drops below it instead of sliding underneath. */
+   corner; the map options live behind one button and a bottom sheet. */
 @media (max-width: 760px) {
   .viewer-chrome {
     top: 12px;
@@ -2110,10 +2193,132 @@ h2 em {
     gap: 8px;
     padding: 7px 10px;
   }
-  .viewer-shell .vtg-panel.viewer-biomes {
-    top: 62px;
-    max-height: calc(100% - 180px);
+}
+
+.viewer-options {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.viewer-options[aria-expanded='true'] {
+  color: #07101f;
+  background: var(--blue);
+  border-color: var(--blue);
+}
+
+.viewer-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: rgba(5, 8, 13, 0.35);
+}
+
+.viewer-sheet {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  max-height: min(64%, 520px);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 18px;
+  font: 13px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #e6eefb;
+  animation: sheet-up 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
   }
+}
+
+.viewer-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 8px 12px;
+  border-bottom: 1px solid rgba(132, 170, 230, 0.16);
+}
+
+.viewer-sheet-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+
+.viewer-sheet-tabs button,
+.viewer-sheet-close {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #93a9cc;
+  font: 600 13px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  cursor: pointer;
+}
+
+.viewer-sheet-tabs button.on {
+  background: rgba(91, 155, 255, 0.2);
+  border-color: rgba(91, 155, 255, 0.45);
+  color: #e6eefb;
+}
+
+.viewer-sheet-close {
+  width: 36px;
+  padding: 0;
+}
+
+.viewer-sheet-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The library's panels, seated in the sheet: no floating, no own glass, and
+   always open (the tabs choose which one shows). */
+.viewer-sheet .vtg-panel {
+  position: static;
+  width: auto;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+}
+
+.viewer-sheet .vtg-panel header {
+  pointer-events: none;
+  border-bottom: 0 !important;
+}
+
+.viewer-sheet .vtg-panel .vtg-head-extra {
+  pointer-events: auto;
+}
+
+.viewer-sheet .vtg-chev {
+  display: none;
+}
+
+.viewer-sheet .vtg-row {
+  padding: 9px 10px;
 }
 
 @media (max-width: 420px) {
@@ -2574,7 +2779,7 @@ h2 em {
 .dl-feats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
+  gap: 28px 36px;
   margin: clamp(24px, 4vw, 40px) auto 0;
   max-width: 920px;
   text-align: left;
@@ -2585,16 +2790,8 @@ h2 em {
 }
 
 .dl-feat {
-  padding: 22px 22px 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--card);
-  transition: border-color 0.2s ease, transform 0.2s ease;
-}
-
-.dl-feat:hover {
-  border-color: var(--border-bright);
-  transform: translateY(-2px);
+  padding: 20px 0 0;
+  border-top: 1px solid var(--st-line);
 }
 
 .dl-feat-ic {

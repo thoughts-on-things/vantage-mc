@@ -139,8 +139,8 @@ re-home it entirely: the desktop app resets its position and drops its glass to
 seat the row inside its own toolbar.
 
 On small screens (phones, one screen of a foldable) the stock panels shrink to
-fit: below 760px the lighting and quality panels move up into a row above the
-navigation cluster, and below 480px the coordinate readout hides so every nav
+fit: below 760px the dimension picker sits just above the navigation cluster
+and the lighting and quality panels form a row above it, and below 480px the coordinate readout hides so every nav
 button fits without scrolling. The panels' corners come from the
 `vtg-panel-tl`, `vtg-panel-bl` and `vtg-panel-br` classes, so your own CSS can
 move them.

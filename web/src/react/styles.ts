@@ -329,16 +329,17 @@ export const CSS = `
 @media (max-width: 760px) {
   .vtg-panel { width: min(240px, calc(100% - 24px)); top: 12px; right: 12px; max-height: calc(100% - 196px); }
   .vtg-panel-tl { left: 12px; }
-  .vtg-panel-bl, .vtg-panel-br { top: auto; bottom: 64px; width: calc(50% - 18px); max-height: calc(100% - 140px); }
+  .vtg-panel-bl, .vtg-panel-br { top: auto; bottom: 108px; width: calc(50% - 18px); max-height: calc(100% - 184px); }
   .vtg-panel-bl { left: 12px; }
   .vtg-panel-br { right: 12px; }
   .vtg-panel header { padding: 10px 11px; }
   .vtg-nav { bottom: 12px; gap: 3px; padding: 5px; max-width: calc(100% - 24px); }
   .vtg-depth { left: 12px; }
   /* Both top corners are taken, so the dimension row joins the bottom stack,
-     above the lighting and quality row. */
+     between the navigation and the lighting and quality row, where an expanded
+     panel can't cover it. */
   .vtg-dims-tc, .vtg-dims-tl, .vtg-dims-tr, .vtg-dims-bl, .vtg-dims-br {
-    top: auto; bottom: 112px; left: 50%; right: auto; transform: translateX(-50%);
+    top: auto; bottom: 62px; left: 50%; right: auto; transform: translateX(-50%);
   }
 }
 /* Narrow phones: the coordinate readout is the first thing to go, so every

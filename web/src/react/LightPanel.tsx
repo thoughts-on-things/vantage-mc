@@ -50,8 +50,7 @@ export function LightPanel({ title = 'lighting', defaultCollapsed = true, classN
       icon="☀"
       title={title}
       defaultCollapsed={defaultCollapsed}
-      className={className}
-      style={{ top: 'auto', right: 'auto', bottom: 16, left: 16, width: 214 }}
+      className={className ? `vtg-panel-bl ${className}` : 'vtg-panel-bl'}
     >
       <div className="vtg-sliders">
         {KNOBS.map((k) => (

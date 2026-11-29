@@ -143,8 +143,8 @@ export function PlayerList({ title = 'players', defaultCollapsed = false, toggle
       icon={ICON}
       title={title}
       defaultCollapsed={defaultCollapsed}
-      className={className}
-      style={{ top: 16, left: 16, right: 'auto', width: 216, ...style }}
+      className={className ? `vtg-panel-tl ${className}` : 'vtg-panel-tl'}
+      style={style}
       headerExtra={
         <button
           type="button"

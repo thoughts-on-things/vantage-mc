@@ -85,6 +85,18 @@ function OptionsSheet() {
   const [tab, setTab] = useState<SheetTab>('biomes');
   const toggle = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const { viewer } = useVantage();
+
+  // The viewer's window key handler would otherwise eat Space on the sheet's
+  // buttons and move the covered map with the arrows.
+  useEffect(() => {
+    if (!open || !viewer) return;
+    const was = viewer.controls.enabled;
+    viewer.controls.enabled = false;
+    return () => {
+      viewer.controls.enabled = was;
+    };
+  }, [open, viewer]);
 
   // A modal sheet: focus moves in when it opens, Tab stays inside, Escape
   // closes, and focus returns to the options button afterwards.

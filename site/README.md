@@ -38,6 +38,13 @@ To refresh: capture each command's output with a line-timestamping wrapper
 `node scripts/build-race.mjs <vantage.json> <bluemap.json>` and update the
 table in `src/Landing.tsx`.
 
+## Images
+
+Every picture on the site is a real capture: the renders and the desktop app
+screenshot come from the demo world, rendered with Minecraft 26.3 textures.
+The social cards (`public/og.jpg`, `public/og-server.jpg`) are built from
+`scripts/og/cards.html`; regenerate them with `node site/scripts/og/render.mjs`.
+
 ## Deploy / custom domain
 
 One-time repo setup:

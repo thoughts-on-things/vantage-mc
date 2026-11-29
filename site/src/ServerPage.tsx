@@ -1,24 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import heroShot from './assets/render-hero-v2.png';
+import { useEffect, useState } from 'react';
+import heroShot from './assets/render-hero.webp';
+import { GITHUB, Mark, useReveal, Wordmark } from './ui.js';
 
-const GITHUB = 'https://github.com/thoughts-on-things/vantage-mc';
 const SERVER_DOCS = `${GITHUB}/blob/main/docs/server.md`;
 const OPENAPI = `${GITHUB}/blob/main/docs/server-openapi.json`;
-
-function useReveal<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !('IntersectionObserver' in window)) return;
-    const observer = new IntersectionObserver(
-      (entries) => entries.forEach((entry) => entry.isIntersecting && entry.target.classList.add('in')),
-      { threshold: 0.1 },
-    );
-    el.querySelectorAll('.reveal').forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
-  }, []);
-  return ref;
-}
 
 function CodeBlock({ children, label }: { children: string; label: string }) {
   return (
@@ -33,14 +18,14 @@ function CodeBlock({ children, label }: { children: string; label: string }) {
 }
 
 const ENDPOINTS = [
-  ['GET', '/.well-known/vantage', 'public', 'Discover protocol, API root, OpenAPI document, and auth mode.'],
-  ['GET', '/v1/health', 'public', 'Fast process-liveness probe.'],
-  ['GET', '/v1/openapi.json', 'public', 'Machine-readable OpenAPI 3.1 contract.'],
-  ['GET', '/v1/worlds', 'protected', 'List worlds this sidecar is authorized to expose.'],
-  ['GET', '/v1/worlds/default/manifest.json', 'protected', 'Current tile catalog, progress, and per-tile revisions.'],
-  ['GET', '/v1/worlds/default/terrain.vtexarr', 'protected', 'Append-only texture array used by streamed tiles.'],
-  ['GET', '/v1/worlds/default/tiles/t.X.Z.vtile', 'protected', 'Cached or on-demand geometry for one advertised tile.'],
-  ['GET', '/v1/worlds/default/players.json', 'protected', 'Live player roster, when the host configures one.'],
+  ['GET', '/.well-known/vantage', 'public', 'Protocol version, API root, OpenAPI link and auth mode.'],
+  ['GET', '/v1/health', 'public', 'Liveness check.'],
+  ['GET', '/v1/openapi.json', 'public', 'The OpenAPI 3.1 contract.'],
+  ['GET', '/v1/worlds', 'protected', 'Worlds this sidecar exposes.'],
+  ['GET', '/v1/worlds/default/manifest.json', 'protected', 'Tile catalog, render progress and per-tile revisions.'],
+  ['GET', '/v1/worlds/default/terrain.vtexarr', 'protected', 'The texture array tiles draw from. Append-only.'],
+  ['GET', '/v1/worlds/default/tiles/t.X.Z.vtile', 'protected', 'Geometry for one tile, from cache or rendered on request.'],
+  ['GET', '/v1/worlds/default/players.json', 'protected', 'Live player list, if the host provides one.'],
 ] as const;
 
 export function ServerPage() {
@@ -59,19 +44,16 @@ export function ServerPage() {
       <div className="server-glow" aria-hidden="true" />
 
       <nav className={scrolled ? 'nav nav-scrolled' : 'nav'} aria-label="Server documentation">
-        <a className="wordmark" href="../">
-          <span className="wordmark-tile" aria-hidden="true" />
-          vantage
-        </a>
+        <Wordmark href="../" />
         <div className="nav-links">
-          <a href="#architecture">architecture</a>
-          <a href="#integration">integration</a>
-          <a href="#protocol">protocol</a>
-          <a href="#security">security</a>
-          <a href="#deploy">deploy</a>
+          <a href="#architecture">How it works</a>
+          <a href="#integration">Integration</a>
+          <a href="#protocol">Protocol</a>
+          <a href="#security">Security</a>
+          <a href="#deploy">Deploy</a>
         </div>
         <a className="nav-cta" href={SERVER_DOCS} rel="noreferrer">
-          technical docs ↗
+          Docs ↗
         </a>
       </nav>
 
@@ -80,27 +62,27 @@ export function ServerPage() {
           <div className="server-hero-copy">
             <p className="badge reveal">
               <span className="badge-dot" aria-hidden="true" />
-              server protocol v1 · available now
+              Vantage Server · protocol v1
             </p>
             <h1 className="server-title reveal">
-              Your multiplayer world,
+              Your server&apos;s world,
               <br />
-              <em>rendered live.</em>
+              <em>live in 3D</em>
             </h1>
             <p className="server-sub reveal">
-              Run Vantage beside a Minecraft Java server and give authorized players a fast, continuously
-              updating 3D world map—without downloading the save or installing a gameplay plugin.
+              Run Vantage next to a Minecraft Java server and your players get a 3D map that keeps up with the world.
+              Nobody downloads the save, and the server needs no plugin.
             </p>
             <div className="server-actions reveal">
               <a className="cta cta-primary" href="#deploy">
-                Run the sidecar <span className="cta-arrow" aria-hidden="true">→</span>
+                Run it <span className="cta-arrow" aria-hidden="true">→</span>
               </a>
-              <a className="cta cta-ghost" href="#integration">Integrate a launcher</a>
+              <a className="cta cta-ghost" href="#integration">Add it to a launcher</a>
             </div>
             <ul className="server-proof reveal" aria-label="Server properties">
-              <li><span /> read-only world access</li>
-              <li><span /> bounded CPU and memory</li>
-              <li><span /> host-owned player auth</li>
+              <li><span /> Read-only access to the world</li>
+              <li><span /> Capped CPU and memory</li>
+              <li><span /> Your login decides who sees it</li>
             </ul>
           </div>
 
@@ -110,7 +92,7 @@ export function ServerPage() {
               <b>continuous</b>
             </div>
             <div className="server-live-map">
-              <img src={heroShot} alt="A Minecraft server world rendered as a Vantage 3D map" />
+              <img src={heroShot} alt="A Minecraft world rendered as a Vantage 3D map" width={1920} height={1080} />
               <div className="server-map-grid" aria-hidden="true" />
               <div className="server-live-status">
                 <small>WORLD SNAPSHOT</small>
@@ -125,27 +107,27 @@ export function ServerPage() {
         </header>
 
         <section className="server-intro" id="architecture">
-          <p className="kicker reveal">the missing half</p>
-          <h2 className="reveal">The authoritative world lives on the server</h2>
+          <p className="kicker reveal">Why a sidecar</p>
+          <h2 className="reveal">The full world only exists on the server</h2>
           <p className="lede reveal">
-            Multiplayer clients only receive a moving window of chunks. Vantage therefore runs beside the
-            server, where it can safely observe persisted Anvil region files and render the full explored world.
+            Game clients only load the chunks around the player. Vantage runs next to the server instead, reads the
+            saved region files, and can map everything anyone has explored.
           </p>
           <div className="server-principles">
             <article className="reveal">
               <span className="server-card-number">01</span>
-              <h3>Sidecar, not plugin</h3>
-              <p>No code on the game tick thread. Vanilla and modded Java servers can opt in without changing gameplay.</p>
+              <h3>A sidecar, not a plugin</h3>
+              <p>Nothing runs on the game&apos;s tick thread. Vanilla and modded Java servers work without gameplay changes.</p>
             </article>
             <article className="reveal">
               <span className="server-card-number">02</span>
-              <h3>Render only what is viewed</h3>
-              <p>The manifest lists explored terrain; expensive geometry bakes only when a player looks at a tile.</p>
+              <h3>Renders what people look at</h3>
+              <p>The manifest lists every explored tile, but geometry is only built when someone views it.</p>
             </article>
             <article className="reveal">
               <span className="server-card-number">03</span>
-              <h3>Identity stays upstream</h3>
-              <p>The server host decides who may view a world. Vantage never needs a Microsoft or Minecraft token.</p>
+              <h3>Your login stays in charge</h3>
+              <p>Your host decides who can see a world. Vantage never needs a Microsoft or Minecraft token.</p>
             </article>
           </div>
         </section>
@@ -153,8 +135,8 @@ export function ServerPage() {
         <section className="integration-section" id="integration">
           <div className="integration-heading reveal">
             <div>
-              <p className="kicker">built for hosts</p>
-              <h2>One session, one private data plane</h2>
+              <p className="kicker">For hosts</p>
+              <h2>One login, one private map service</h2>
             </div>
             <a href={SERVER_DOCS} rel="noreferrer">Integration guide ↗</a>
           </div>
@@ -169,10 +151,10 @@ export function ServerPage() {
           </div>
           <div className="integration-details">
             <ol className="integration-steps reveal">
-              <li><span>1</span><p><strong>The host starts Vantage</strong> beside the selected save with a persistent cache and a private listener.</p></li>
-              <li><span>2</span><p><strong>The launcher opens its existing session-gated route.</strong> No second login or account link is introduced.</p></li>
-              <li><span>3</span><p><strong>The host validates the player</strong>, removes client authorization headers, and attaches its internal Vantage credential.</p></li>
-              <li><span>4</span><p><strong>The viewer streams the map.</strong> Unchanged terrain stays on the GPU while revised tiles replace themselves.</p></li>
+              <li><span>1</span><p><strong>The host starts Vantage</strong> next to the save, with a cache directory and a private listener.</p></li>
+              <li><span>2</span><p><strong>The launcher opens a map route behind its existing session.</strong> Players don&apos;t log in again.</p></li>
+              <li><span>3</span><p><strong>The host checks the player</strong>, strips their auth headers and adds its own Vantage token.</p></li>
+              <li><span>4</span><p><strong>The viewer streams the map.</strong> Unchanged tiles stay on the GPU and changed ones swap in.</p></li>
             </ol>
             <CodeBlock label="launcher integration">
 {`const world = await worldFromHttp(
@@ -192,9 +174,9 @@ await VantageViewer.mount(container, { world });`}
         <section className="protocol-section" id="protocol">
           <div className="protocol-heading reveal">
             <div>
-              <p className="kicker">protocol v1</p>
-              <h2>Small enough to audit. Stable enough to adopt.</h2>
-              <p className="lede">Native launchers, browser apps, and reverse proxies all use the same GET-only artifact contract.</p>
+              <p className="kicker">Protocol v1</p>
+              <h2>Small enough to read in one sitting</h2>
+              <p className="lede">Native launchers, web apps and reverse proxies all use the same few GET endpoints.</p>
             </div>
             <a className="protocol-spec-link" href={OPENAPI} rel="noreferrer">OpenAPI 3.1 ↗</a>
           </div>
@@ -214,42 +196,42 @@ await VantageViewer.mount(container, { world });`}
             </table>
           </div>
           <div className="protocol-notes reveal">
-            <p><strong><code>HEAD</code> never starts a render.</strong> It answers from file metadata when a cache entry exists.</p>
-            <p><strong>Tile revisions are opaque.</strong> Clients compare strings and replace only coordinates whose revision changed.</p>
-            <p><strong>One process exposes one world today.</strong> The world-list response leaves room for a future multi-world supervisor.</p>
-            <p><strong>Players come from you, not from the game.</strong> The sidecar serves the roster your supervisor writes — a superset of BlueMap&apos;s <code>live/players.json</code> — and draws it as real player models.</p>
+            <p><strong><code>HEAD</code> never starts a render.</strong> It answers from file metadata when the tile is cached.</p>
+            <p><strong>Tile revisions are opaque strings.</strong> Clients re-fetch only the tiles whose revision changed.</p>
+            <p><strong>One process serves one world for now.</strong> The worlds endpoint already returns a list, so more can come later.</p>
+            <p><strong>Player positions come from you.</strong> Vantage serves the file your server writes (a superset of BlueMap&apos;s <code>live/players.json</code>) and draws each player as a model.</p>
           </div>
         </section>
 
         <section className="server-engine" id="security">
-          <p className="kicker reveal">under load</p>
-          <h2 className="reveal">Fast by construction, defensive by default</h2>
+          <p className="kicker reveal">Under load</p>
+          <h2 className="reveal">Fast, and careful by default</h2>
           <div className="engine-grid">
             <article className="engine-card engine-wide reveal">
               <div><span className="engine-pulse" />CONTINUOUS SNAPSHOTS</div>
-              <h3>World changes do not become full re-renders</h3>
-              <p>A cheap metadata fingerprint gates rescans. Changed catalogs publish as immutable epochs, and each tile revision depends only on overlapping region files plus its seam apron.</p>
+              <h3>A changed world isn&apos;t a full re-render</h3>
+              <p>A cheap metadata fingerprint decides when to rescan. Each tile&apos;s revision depends only on the region files it overlaps, plus a thin border for seams.</p>
               <dl><div><dt>unchanged scan</dt><dd>metadata only</dd></div><div><dt>tile revision</dt><dd>usually 1–4 regions</dd></div><div><dt>cache write</dt><dd>atomic replace</dd></div></dl>
             </article>
             <article className="engine-card reveal">
               <div>BOUNDED WORK</div>
               <h3>No request stampede</h3>
-              <p>Duplicate tile requests share one bake. Memory and thread admission cap expensive per-tile arenas; HTTP connections have their own hard ceiling.</p>
+              <p>Requests for the same tile share one render. Memory and thread limits cap the expensive work, and connections have their own ceiling.</p>
             </article>
             <article className="engine-card reveal">
               <div>STRICT SURFACE</div>
-              <h3>Data plane, not admin panel</h3>
-              <p>GET, HEAD, and CORS preflight only. No command execution, save control, filesystem parameters, player data, or arbitrary cache files.</p>
+              <h3>A map server, not an admin panel</h3>
+              <p>GET, HEAD and CORS preflight only. No commands, no save control, no file paths in requests, no player data.</p>
             </article>
             <article className="engine-card reveal">
               <div>SECRET HYGIENE</div>
               <h3>Credentials stay out of URLs</h3>
-              <p>Environment-sourced bearer secrets, retained as a SHA-256 digest, are compared in constant time. Responses are private and non-storable.</p>
+              <p>The bearer token comes from an environment variable, is kept only as a SHA-256 digest and is compared in constant time. Responses are marked private and uncacheable.</p>
             </article>
             <article className="engine-card reveal">
               <div>BROWSER SAFETY</div>
               <h3>Exact origins, confined artifacts</h3>
-              <p>CORS is explicit per scheme, host, and port. The client refuses absolute, encoded, or traversing manifest paths before attaching a credential.</p>
+              <p>CORS allows exact scheme, host and port pairs. The client rejects absolute, encoded or traversing manifest paths before it sends a credential.</p>
             </article>
           </div>
         </section>
@@ -257,9 +239,9 @@ await VantageViewer.mount(container, { world });`}
         <section className="deploy-section" id="deploy">
           <div className="deploy-copy deploy-dev reveal">
             <div>
-              <p className="kicker">local walkthrough</p>
-              <h2>Server to viewer. One command.</h2>
-              <p>Use the bundled world or point at a real Java save. Vantage builds, creates a fresh local credential, starts both services, opens the map, and owns cleanup.</p>
+              <p className="kicker">Try it locally</p>
+              <h2>Server to viewer in one command</h2>
+              <p>Uses the bundled demo world, or any Java save you point it at. It builds everything, makes a local token, starts both services, opens the map and cleans up after.</p>
             </div>
             <CodeBlock label="from the repository root">
 {`just server-dev
@@ -273,9 +255,9 @@ just server-smoke`}
             </CodeBlock>
           </div>
           <div className="deploy-copy reveal">
-            <p className="kicker">quick start</p>
+            <p className="kicker">Same machine</p>
             <h2>Private by default</h2>
-            <p>On the same machine as the authenticating host, leave Vantage on loopback and let the host own the public HTTPS route.</p>
+            <p>When Vantage runs on the same machine as your host, keep it on localhost and let the host serve the public HTTPS route.</p>
             <CodeBlock label="same-host sidecar">
 {`vantage server /srv/minecraft/world \\
   --assets /srv/vantage/assets/minecraft \\
@@ -285,9 +267,9 @@ just server-smoke`}
             </CodeBlock>
           </div>
           <div className="deploy-copy reveal">
-            <p className="kicker">separate containers</p>
-            <h2>Bearer on the private hop</h2>
-            <p>A non-loopback bind is refused unless the named environment variable contains at least 32 bytes. TLS still terminates at the trusted edge.</p>
+            <p className="kicker">Separate containers</p>
+            <h2>A token on the private hop</h2>
+            <p>Vantage won&apos;t listen beyond localhost unless the named environment variable holds a token of at least 32 bytes. TLS still ends at your edge proxy.</p>
             <CodeBlock label="private container network">
 {`export VANTAGE_SERVER_TOKEN
 VANTAGE_SERVER_TOKEN="$(
@@ -305,20 +287,20 @@ vantage server /data/world \\
 
         <section className="scope-section">
           <div className="scope-card reveal">
-            <p className="kicker">clear boundaries</p>
-            <h2>What protocol v1 renders</h2>
+            <p className="kicker">Scope</p>
+            <h2>What protocol v1 covers</h2>
             <div className="scope-columns">
               <div><h3>Included</h3><ul><li>Persisted Java Edition overworld terrain</li><li>On-demand textured geometry</li><li>Biome, lighting, and cave-ready data</li><li>Continuous tile replacement after saves</li><li>Live player positions your host supplies</li></ul></div>
-              <div><h3>Not included—by design</h3><ul><li>Inventories, chat, or live game packets</li><li>Reading player positions out of the game itself</li><li>Remote commands, save, start, or stop</li><li>Bedrock Edition worlds</li><li>Public TLS termination inside the sidecar</li></ul></div>
+              <div><h3>Left out on purpose</h3><ul><li>Inventories, chat, or live game packets</li><li>Reading player positions out of the game itself</li><li>Remote commands, save, start, or stop</li><li>Bedrock Edition worlds</li><li>Public TLS termination inside the sidecar</li></ul></div>
             </div>
           </div>
         </section>
 
         <section className="server-final">
           <div className="server-final-card reveal">
-            <p className="kicker">for every launcher</p>
-            <h2>Make every supported server explorable</h2>
-            <p>Bring your host’s existing session boundary. The same protocol is ready for any launcher whose server host opts in.</p>
+            <p className="kicker">For launchers</p>
+            <h2>Give every server a map</h2>
+            <p>If your server host already has a login, Vantage can sit behind it. The protocol is the same for every launcher.</p>
             <div>
               <a className="cta cta-primary" href={SERVER_DOCS} rel="noreferrer">Read the integration guide <span aria-hidden="true">→</span></a>
               <a className="cta cta-ghost" href={GITHUB} rel="noreferrer">View the source</a>
@@ -329,7 +311,7 @@ vantage server /data/world \\
 
       <footer className="footer server-footer">
         <div className="footer-main">
-          <div className="footer-brand"><span className="wordmark-tile" aria-hidden="true" /> <strong>vantage</strong><span className="footer-license">MIT licensed</span></div>
+          <div className="footer-brand"><Mark size={18} /> <strong>vantage</strong><span className="footer-license">MIT licensed</span></div>
           <div className="footer-links"><a href="../">Overview</a><a href={SERVER_DOCS} rel="noreferrer">Server guide</a><a href={OPENAPI} rel="noreferrer">OpenAPI</a><a href={GITHUB} rel="noreferrer">GitHub</a></div>
         </div>
         <div className="footer-fine">Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</div>

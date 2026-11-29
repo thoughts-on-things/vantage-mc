@@ -57,6 +57,11 @@ function Chrome({ label, onExit }: { label: string; onExit: () => void }) {
   );
 }
 
+/** Phones and single foldable screens: the legend opens on demand instead of
+ *  covering most of the map. Read once — the panel keeps whatever state the
+ *  visitor gives it after that. */
+const COMPACT = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
+
 export function ViewerApp({ world, label, onExit }: { world: string; label: string; onExit: () => void }) {
   // First paint fast on the public site: a lighter ring than the library
   // default, live-tunable from the settings panel once you're in.
@@ -67,7 +72,7 @@ export function ViewerApp({ world, label, onExit }: { world: string; label: stri
         <Chrome label={label} onExit={onExit} />
         <Reticle />
         <DimensionPicker />
-        <BiomeLayer legend hover />
+        <BiomeLayer legend hover defaultCollapsed={COMPACT} className="viewer-biomes" />
         <LightPanel />
         <SettingsPanel />
         <MapNav />

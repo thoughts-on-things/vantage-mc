@@ -76,25 +76,25 @@ export function CaveReveal() {
 
   return (
     <section className="cave" id="caves">
-      <p className="kicker reveal">new · the cave view</p>
+      <p className="kicker reveal">Cave view</p>
       <h2 className="reveal">
-        Slice the world <em>open</em>
+        Look <em>inside</em> your world
       </h2>
-      <p className="lede reveal">Slice the map at any depth and look inside your world.</p>
+      <p className="lede reveal">Slice the map at any height to see the caves, ores and mineshafts underneath.</p>
 
       <figure className="cave-video reveal">
         <div className="viewport-frame">
           <video ref={videoRef} src={caveVideo} poster={cavePoster} preload="metadata" muted loop playsInline />
         </div>
         <figcaption>
-          captured in the viewer · press <b>C</b> in the live demo to try it
+          Recorded in the viewer. Press <b>C</b> in the live demo to try it.
         </figcaption>
       </figure>
 
       <div className="cave-row reveal">
         <figure className="cave-wipe">
           <Wipe />
-          <figcaption>drag to compare · same camera, sliced at y = 14</figcaption>
+          <figcaption>Drag to compare. Same camera, sliced at y = 14.</figcaption>
         </figure>
         <div className="cave-notes">
           <h3>One extra flag</h3>
@@ -104,9 +104,9 @@ export function CaveReveal() {
             </code>
           </pre>
           <ul>
-            <li>Costs disk, not render time.</li>
-            <li>Solid rock draws as a dark grid, so caves stand out.</li>
-            <li>The slice depth is part of the URL — a cave find is a link.</li>
+            <li>It costs disk space, not render time. The desktop app always keeps caves.</li>
+            <li>Solid rock draws as a dark grid, so the caves stand out.</li>
+            <li>The slice height is part of the URL, so you can share what you find.</li>
           </ul>
         </div>
       </div>

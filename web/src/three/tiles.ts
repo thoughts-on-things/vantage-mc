@@ -31,7 +31,7 @@ import {
 import { Emitter } from './emitter.js';
 import { ImpostorLayer } from './impostors.js';
 import { applyCaveRange, buildLowresMesh, buildQuantizedTileMeshes, buildTileMeshes, isSharedQuadIndex, sharedQuadIndex, type TileMeshes } from './terrain.js';
-import { admitTiles, nearbyTiles } from './streaming.js';
+import { admitTiles, DISC, metricSq, nearbyTiles, viewAxes, type ViewShape } from './streaming.js';
 import { TileByteCache } from './tilecache.js';
 
 export interface TileManagerOptions {
@@ -52,10 +52,15 @@ export interface TileManagerOptions {
   lowresMaterial?: THREE.ShaderMaterial;
   /** Biome palette indexed by the manifest's biome ids. */
   palette: Rgb[];
-  /** Stream-in radius around the focus, in blocks. Default `768`. */
+  /** Stream-in radius around the focus, in blocks. Default `768`. This is the
+   *  reach straight ahead; a wide viewport's {@link ViewShape} stretches it
+   *  sideways (see {@link TileManager.update}). */
   viewDistance?: number;
-  /** Hard cap on resident tiles (nearest win). Default `120` (fills the
-   *  default view-distance disc; matches the settings panel's "med" preset). */
+  /** Hard cap on resident tiles (nearest win) for a square viewport. Default
+   *  `120` (fills the default view-distance disc; matches the settings panel's
+   *  "med" preset). Scales with the view shape's stretch so a wide viewport's
+   *  wider ellipse gets the tiles to fill it; `maxBytes` does not, and stays
+   *  the device ceiling. */
   maxTiles?: number;
   /** Concurrent tile fetches. Default `6` — enough to keep an on-demand
    *  server's bake slots saturated while staying within a browser's
@@ -257,6 +262,11 @@ export class TileManager {
   private caveGeometry = true;
   private focusX = 0;
   private focusZ = 0;
+  /** The view-aligned shape streaming plans in, and its projection rows. */
+  private shape: ViewShape = DISC;
+  private axes = viewAxes(DISC);
+  /** The shape the last plan ran with; drift past a threshold re-plans. */
+  private plannedShape: ViewShape = DISC;
 
   private biomesCache: BiomeEntry[] | null = null;
   private statsCache: TileStats | null = null;
@@ -317,6 +327,9 @@ export class TileManager {
    *  byte budget's cut in the last admission plan. The viewer sizes fog and
    *  zoom off this so the frontier always reads as haze, never a cliff. */
   get admittedRadius(): number {
+    // In the view metric: the ellipse holds stretch× the disc's tiles, and the
+    // count budget is scaled by the same stretch, so the count radius is the
+    // disc's.
     const countRadius = this.tileBlocks * Math.sqrt(this.opts.maxTiles / Math.PI);
     const planRadius = this.planCutoffSq === null ? Infinity : Math.sqrt(this.planCutoffSq);
     return Math.min(this.opts.viewDistance, countRadius, planRadius);
@@ -333,26 +346,39 @@ export class TileManager {
     return this.lowLevels.find((l) => l.level === level)?.tileBlocks ?? this.tileBlocks * 2 ** level;
   }
 
-  /** Squared distance from the focus to a tile centre. The re-plan compares
+  /** The tile-count budget for the current view shape. */
+  private get tileBudget(): number {
+    return Math.round(this.opts.maxTiles * this.shape.stretch);
+  }
+
+  /** Squared view-metric distance from the focus to a tile centre. The re-plan compares
    *  and sorts distances over every manifest tile (potentially 10⁵ on a big
    *  world), so it stays in squared space — one sqrt per tile is the single
    *  hottest thing the planner does. */
   private distSqTo(t: ManifestTile, level: number, x: number, z: number): number {
     const tb = this.levelBlocks(level);
-    const dx = (t.x + 0.5) * tb - x;
-    const dz = (t.z + 0.5) * tb - z;
-    return dx * dx + dz * dz;
+    return metricSq(this.axes, (t.x + 0.5) * tb - x, (t.z + 0.5) * tb - z);
   }
 
   /**
    * Re-plan streaming around the focus point (the controls' pivot / the fly
    * camera). Call every frame — it no-ops until the focus has moved a quarter
-   * tile, so the cost is a cheap distance check.
+   * tile (or the view shape has turned/stretched enough to move the ellipse's
+   * edge that far), so the cost is a cheap distance check.
+   *
+   * `shape` aligns the streamed region with the viewport: pass the map yaw and
+   * the viewport's aspect ratio (clamped ≥ 1) so a wide screen streams a
+   * correspondingly wide ellipse instead of a disc its sides overhang.
    */
-  update(focusX: number, focusZ: number): void {
+  update(focusX: number, focusZ: number, shape: ViewShape = DISC): void {
     if (this.disposed) return;
     this.focusX = focusX;
     this.focusZ = focusZ;
+    const stretch = Math.max(1, shape.stretch);
+    if (shape.heading !== this.shape.heading || stretch !== this.shape.stretch) {
+      this.shape = { heading: shape.heading, stretch };
+      this.axes = viewAxes(this.shape);
+    }
     this.flushOne();
     this.retrySweep();
     // Drain one pending map-memory snapshot per frame (bounded GPU work).
@@ -379,7 +405,7 @@ export class TileManager {
     const priorX = this.lastFocusX;
     const priorZ = this.lastFocusZ;
     const moved = Math.hypot(focusX - priorX, focusZ - priorZ);
-    if (moved < this.tileBlocks / 4) {
+    if (moved < this.tileBlocks / 4 && !this.shapeDrifted()) {
       this.pump();
       return;
     }
@@ -392,8 +418,9 @@ export class TileManager {
     const predictedZ = focusZ + dz * lookahead;
     this.lastFocusX = focusX;
     this.lastFocusZ = focusZ;
+    this.plannedShape = this.shape;
 
-    const { viewDistance, maxTiles, maxBytes } = this.opts;
+    const { viewDistance, maxBytes } = this.opts;
 
     // Hires: sparse regular-grid lookup makes planning O(visible tiles), then a
     // weighted admission pass respects both count and actual geometry budgets.
@@ -403,8 +430,8 @@ export class TileManager {
     for (const rec of this.records.values()) if (rec.level > 0) lowBytes += rec.memoryBytes;
     const hiresBytes = Math.max(1, maxBytes - lowBytes);
     const plan = admitTiles(
-      nearbyTiles(this.index, this.tileBlocks, focusX, focusZ, viewDistance, predictedX, predictedZ),
-      maxTiles,
+      nearbyTiles(this.index, this.tileBlocks, focusX, focusZ, viewDistance, predictedX, predictedZ, this.shape),
+      this.tileBudget,
       hiresBytes,
       (t) => this.sizeHints.get(tileKey(t.x, t.z)) ?? Math.max(this.averageHiresBytes, t.bytes * 20),
     );
@@ -428,12 +455,13 @@ export class TileManager {
       const inner = top || i === 0 ? 0 : (viewDistance * 2 ** (lvl.level - 1) * 0.85) ** 2;
       const candidates = top
         ? lvl.tiles.map((ref) => ({ ref, distanceSq: this.distSqTo(ref, lvl.level, focusX, focusZ), priority: 0 }))
-        : nearbyTiles(this.lowIndex.get(lvl.level)!, lvl.tileBlocks, focusX, focusZ, outerDistance, predictedX, predictedZ);
+        : nearbyTiles(this.lowIndex.get(lvl.level)!, lvl.tileBlocks, focusX, focusZ, outerDistance, predictedX, predictedZ, this.shape);
       const ring: { ref: ManifestTile; level: number; d: number }[] = candidates
         .filter((candidate) => candidate.distanceSq <= outer && candidate.distanceSq >= inner)
         .map((candidate) => ({ ref: candidate.ref, level: lvl.level, d: candidate.distanceSq }));
       ring.sort((a, b) => a.d - b.d);
-      if (ring.length > 160) ring.length = 160; // per-level cap for huge worlds
+      const ringCap = Math.round(160 * this.shape.stretch); // per-level cap for huge worlds
+      if (ring.length > ringCap) ring.length = ringCap;
       for (const r of ring) {
         lowDesired.push(r);
         desiredKeys.add(recKey(r.level, r.ref.x, r.ref.z));
@@ -481,6 +509,21 @@ export class TileManager {
         .map((r) => ({ ref: r.ref, level: r.level })),
     ].reverse(); // pump pops the highest-priority item in O(1)
     this.pump();
+  }
+
+  /** Whether the view shape has moved since the last plan by enough to shift
+   *  the ellipse's far edge a quarter tile: a turn sweeps the lateral tip by
+   *  ~reach·(stretch−1)·Δθ, a stretch change moves it by reach·Δstretch. A
+   *  disc (stretch 1) never re-plans on turning — it has nothing to sweep. */
+  private shapeDrifted(): boolean {
+    const a = this.shape;
+    const b = this.plannedShape;
+    if (a === b) return false;
+    const reach = this.admittedRadius;
+    let turn = Math.abs(a.heading - b.heading) % (2 * Math.PI);
+    if (turn > Math.PI) turn = 2 * Math.PI - turn;
+    const sweep = reach * (Math.max(a.stretch, b.stretch) - 1) * turn + reach * Math.abs(a.stretch - b.stretch);
+    return sweep >= this.tileBlocks / 4;
   }
 
   private pump(): void {
@@ -1092,7 +1135,7 @@ export class TileManager {
     // The unload hysteresis lets ready tiles linger past the plan frontier;
     // this is where their count is truly bounded (bytes AND a capped tile-
     // count overshoot), farthest first.
-    const maxResident = Math.ceil(this.opts.maxTiles * 1.25);
+    const maxResident = Math.ceil(this.tileBudget * 1.25);
     if ((total <= this.opts.maxBytes && hires.length <= maxResident) || hires.length <= 1) return;
     hires.sort((a, b) => b.d - a.d);
     let remaining = hires.length;

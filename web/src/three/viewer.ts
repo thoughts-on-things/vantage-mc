@@ -28,10 +28,11 @@ import {
 } from '../core/index.js';
 import { NO_PLAYERS, parsePlayers, samePlayers, type PlayerSnapshot, type PlayerState } from '../core/players.js';
 import { Emitter } from './emitter.js';
-import { createLightmappedMaterial, createLowresMaterial, createSky, createTerrainMaterial, createWaterMaterial, setSkyColors, updateTerrainTextures, SKY_HORIZON, SKY_TOP } from './materials.js';
+import { createLightmappedMaterial, createLowresMaterial, createSky, createTerrainMaterial, createWaterMaterial, setSkyColors, updateTerrainTextures, FOG_METRIC_GLSL, SKY_HORIZON, SKY_TOP } from './materials.js';
 import { pickBiome } from './pick.js';
 import { PlayerLayer, type PlayerSettings, type PlayerView } from './players.js';
 import { buildTerrain } from './terrain.js';
+import { viewAxes, type ViewShape } from './streaming.js';
 import { TileManager, type TileStats } from './tiles.js';
 
 /** How the camera frames the world on load. */
@@ -88,6 +89,8 @@ const DEFAULT_DISPLAY: Required<DisplaySettings> = { ...VANILLA_DISPLAY };
  *  toggle returns to — a gentle aerial that reads relief without leaning toward
  *  the horizon. `0` = straight top-down (the "2D" toggle). */
 export const DEFAULT_ORBIT_ANGLE = 0.42;
+/** Widest lateral stretch the streamed region follows a viewport to. */
+const MAX_STREAM_STRETCH = 2.5;
 
 /** Streaming knobs for tiled worlds (the `world` load source). */
 export interface StreamingSettings {
@@ -309,6 +312,10 @@ export class VantageViewer {
   private readonly emitter = new Emitter<ViewerEvents>();
   private readonly sky: THREE.Mesh;
   private readonly resizeObserver: ResizeObserver;
+  /** Lateral stretch of the radial fog's clear ellipse. Matches the streaming
+   *  shape's stretch, narrowed where remembered terrain (not the stretched
+   *  hires ellipse) is what fog has to reach — see applyViewLimits. */
+  private fogStretch = 1;
 
   // Anti-aliasing: the scene renders into an 8× multisampled offscreen target,
   // then a fullscreen pass copies the resolved result to the canvas. 8× (vs the
@@ -662,7 +669,7 @@ export class VantageViewer {
     this.applySlice(); // seed the fresh shader's clip plane (deep link / re-load)
 
     // Seed streaming at the framed pivot so the first tiles arrive immediately.
-    this.tiles.update(this.controls.position.x, this.controls.position.z);
+    this.tiles.update(this.controls.position.x, this.controls.position.z, this.streamShape());
 
     const size = new THREE.Vector3();
     this.bounds.getSize(size);
@@ -1116,6 +1123,18 @@ export class VantageViewer {
     return Math.min(vd, tb * Math.sqrt(mt / Math.PI));
   }
 
+  /** The streamed region's shape: aligned with the map's yaw and as wide as
+   *  the viewport. The camera's vertical FOV is fixed, so the world visible
+   *  ahead is the same on any screen and the world visible to the sides grows
+   *  with the aspect ratio — a spanned Duo or an ultrawide sees ~1.5–2.4× the
+   *  width a square viewport does, and streams that much wider. Portrait
+   *  viewports keep the disc (no narrowing): orbiting a phone would otherwise
+   *  re-stream the sides on every turn. Capped so a 32:9 monitor can't turn
+   *  the plan into a sliver 3.5× wider than it is deep. */
+  private streamShape(): ViewShape {
+    return { heading: this.controls.rotation, stretch: Math.min(Math.max(this.camera.aspect, 1), MAX_STREAM_STRETCH) };
+  }
+
   /** Zoom range, far plane, and fog for a streamed world.
    *
    *  With a lowres pyramid (format 2) the whole world is drawable, so zoom-out
@@ -1136,6 +1155,8 @@ export class VantageViewer {
     if (!this.tiles || !this.shader) return;
     const viewDistance = this.tiles.viewDistance;
     const fog = this.shader.uniforms['uFog']!.value as THREE.Vector2;
+    const stretch = this.streamShape().stretch;
+    this.fogStretch = stretch;
     if (this.manifest?.lowres) {
       const span = Math.max(this.worldSpan, viewDistance * 2);
       this.controls.maxDistance = Math.min(Math.max(span * 0.9, viewDistance * 2.2), 60000);
@@ -1143,7 +1164,13 @@ export class VantageViewer {
       fog.set(span * 0.9, span * 1.8);
     } else {
       const focus = this.controls.flyMode ? this.camera.position : this.controls.position;
-      const reach = Math.max(this.streamRadius(), this.tiles.mapMemoryExtent(focus.x, focus.z));
+      const hires = this.streamRadius();
+      const reach = Math.max(hires, this.tiles.mapMemoryExtent(focus.x, focus.z));
+      // Fog distances are in the view metric (lateral ÷ stretch). Sideways
+      // the clear region must reach the stretched hires edge (hires·stretch)
+      // or the remembered map, whichever is farther — never past both, which
+      // would unveil the void beyond remembered terrain.
+      this.fogStretch = Math.max(hires * stretch, reach) / reach;
       this.controls.maxDistance = Math.min(Math.max(reach * 2.2, viewDistance * 2.2), 60000);
       this.camera.far = Math.min(Math.max(8000, reach * 6), 250000);
       fog.set(reach * 0.72, reach * 1.05);
@@ -1463,6 +1490,7 @@ export class VantageViewer {
         uFog: t['uFog']!,
         uFogCenter: t['uFogCenter']!,
         uFogRadial: t['uFogRadial']!,
+        uFogAxes: t['uFogAxes']!,
         uFogDensity: t['uFogDensity']!,
       },
       vertexShader: /* glsl */ `
@@ -1482,6 +1510,7 @@ export class VantageViewer {
         uniform vec2 uFog;
         uniform vec2 uFogCenter;
         uniform float uFogRadial;
+        ${FOG_METRIC_GLSL}
         uniform float uFogDensity;
         in vec2 vXZ;
         in float vViewZ;
@@ -1499,7 +1528,7 @@ export class VantageViewer {
           // affine — interpolating it from far-away corners fogs the whole
           // interior solid. The view-depth term IS affine, so it interpolates
           // exactly as a varying.
-          float fogd = mix(vViewZ, distance(vXZ, uFogCenter), uFogRadial);
+          float fogd = mix(vViewZ, fogMetric(vXZ), uFogRadial);
           float f = smoothstep(uFog.x, uFog.y, fogd) * uFogDensity;
           // Authored sRGB, straight to the canvas (like the sky dome).
           vec3 c = mix(vec3(0.055, 0.06, 0.075), vec3(0.115, 0.125, 0.155), g * (1.0 - f));
@@ -1889,13 +1918,18 @@ export class VantageViewer {
     // insertions/unloads invalidate via the manager's change event.
     if (this.tiles) {
       const focus = this.controls.flyMode ? this.camera.position : this.controls.position;
-      this.tiles.update(focus.x, focus.z);
+      const shape = this.streamShape();
+      this.tiles.update(focus.x, focus.z, shape);
       // Keep drawing while tiles dissolve in — the stream-in fade is the one
       // scene animation that lives in the manager, not the viewer.
       if (this.tiles.fading) this.needsRender = true;
       // Radial fog tracks the same focus streaming plans around, so the clear
       // disc and the resident disc stay concentric.
-      if (this.shader) (this.shader.uniforms['uFogCenter']!.value as THREE.Vector2).set(focus.x, focus.z);
+      // The fog ellipse turns with the map, like the streamed one.
+      if (this.shader) {
+        (this.shader.uniforms['uFogCenter']!.value as THREE.Vector2).set(focus.x, focus.z);
+        (this.shader.uniforms['uFogAxes']!.value as THREE.Vector4).set(...viewAxes({ heading: shape.heading, stretch: this.fogStretch }));
+      }
     }
 
     // Ease the textured<->biome crossfade while it is in motion.
@@ -1996,6 +2030,9 @@ export class VantageViewer {
     const h = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // A new aspect reshapes the streamed ellipse; fog follows it here, and
+    // tiles re-plan on the next frame once the shape drift is noticed.
+    this.applyViewLimits();
     // devicePixelRatio changes with monitor moves and browser zoom without a
     // container resize necessarily following — re-apply it on every resize so
     // the framebuffer tracks the display.

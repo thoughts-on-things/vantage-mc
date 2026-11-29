@@ -103,7 +103,7 @@ h2 { margin: 0; font-size: 38px; line-height: 1.08; letter-spacing: -.022em; fon
     <h1>Your Minecraft world,<br />mapped <em>in seconds</em></h1>
     <p class="sub">Vantage turns a Java save into a 3D map you can explore in any browser. It runs on your computer, so your world is never uploaded.</p>
     <div class="stats">
-      <div><b>~4 s</b><span>to map a whole world</span></div>
+      <div><b>~4 s</b><span>for 7,000 chunks on a desktop</span></div>
       <div><b>3 dimensions</b><span>in one viewer</span></div>
       <div><b>~24× smaller</b><span>than raw geometry</span></div>
       <div><b>0 uploads</b><span>it all runs locally</span></div>
@@ -123,21 +123,26 @@ h2 { margin: 0; font-size: 38px; line-height: 1.08; letter-spacing: -.022em; fon
   <div class="glow" style="opacity:.6"></div>
   <div class="inner">
     <p class="kicker">Benchmark</p>
-    <h2>Measured on a <em>real world</em></h2>
-    <p class="lede">Same world, same machine, both tools from start to finish.</p>
+    <h2>Measured, <em>side by side</em></h2>
+    <p class="lede">Vantage 0.15.4 and BlueMap 5.29, both from start to finish.</p>
     <div class="bars">
       <div class="metric">
         <h3>Full render, start to finish</h3>
-        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:13.4%">3.8 s</div><span class="chip">7× faster</span></div></div></div>
-        <div class="row o"><span class="name">BlueMap CLI</span><div class="track"><div class="bar" style="width:100%">28.3 s</div></div></div>
+        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:2.6%;min-width:max-content">8.8 s</div><span class="chip">at least 7× faster</span></div></div></div>
+        <div class="row o"><span class="name">BlueMap</span><div class="track"><div class="bar" style="width:100%">5.4–6.0 min</div></div></div>
+      </div>
+      <div class="metric">
+        <h3>Peak memory</h3>
+        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:58%">~465 MiB</div><span class="chip">~40% less</span></div></div></div>
+        <div class="row o"><span class="name">BlueMap</span><div class="track"><div class="bar" style="width:100%">~800 MiB</div></div></div>
       </div>
       <div class="metric">
         <h3>Map size on disk</h3>
-        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:35.1%">26 MB</div><span class="chip">2.8× smaller</span></div></div></div>
-        <div class="row o"><span class="name">BlueMap CLI</span><div class="track"><div class="bar" style="width:100%">74 MB</div></div></div>
+        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:19.8%">68 MB</div><span class="chip">2.8–5× smaller</span></div></div></div>
+        <div class="row o"><span class="name">BlueMap</span><div class="track"><div class="bar" style="width:100%">343 MB</div></div></div>
       </div>
     </div>
-    <div class="foot"><span>one native binary vs. Java 25 JVM</span><span>defaults · 16 threads · warm asset cache · BlueMap v5.22</span></div>
+    <div class="foot"><span>4-core VM · 4 threads · generated 7,225-chunk world · all 3 dimensions</span><span>real played save: 7× faster, 2.8× smaller</span></div>
   </div>
 </section>
 

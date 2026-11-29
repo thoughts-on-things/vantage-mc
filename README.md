@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://vantage.beacon-mc.io">
-  <img src="./docs/readme/hero.webp" width="100%" alt="Vantage: your Minecraft world, mapped in seconds. Vantage turns a Java save into a 3D map you can explore in any browser. About 4 seconds to map a whole world, three dimensions in one viewer, about 24× smaller than raw geometry, zero uploads." />
+  <img src="./docs/readme/hero.webp" width="100%" alt="Vantage: your Minecraft world, mapped in seconds. Vantage turns a Java save into a 3D map you can explore in any browser. About 4 seconds for a 7,000-chunk world on a desktop, three dimensions in one viewer, about 24× smaller than raw geometry, zero uploads." />
 </a>
 
 <br />
@@ -124,19 +124,20 @@ Vantage finds an installed Minecraft client jar automatically when extracting as
 
 ## The numbers
 
-<img src="./docs/readme/benchmark.webp" width="100%" alt="Benchmark, measured on a real world. Full render, start to finish: Vantage 3.8 seconds, BlueMap CLI 28.3 seconds, 7× faster. Map size on disk: Vantage 26 MB, BlueMap CLI 74 MB, 2.8× smaller." />
+<img src="./docs/readme/benchmark.webp" width="100%" alt="Benchmark, Vantage 0.15.4 vs BlueMap 5.29. Full render, start to finish: 8.8 seconds vs 5.4 to 6.0 minutes. Peak memory: about 465 MiB vs about 800 MiB. Map size on disk: 68 MB vs 343 MB." />
 
 <details>
 <summary><b>Full comparison and method</b></summary>
 
-| | **Vantage** | BlueMap CLI |
+| | **Vantage 0.15.4** | BlueMap 5.29 CLI |
 | --- | --- | --- |
-| Full render, start to finish | **3.8 s** (7× faster) | 28.3 s |
-| Map size on disk | **26 MB** (2.8× smaller) | 74 MB |
+| Full render, start to finish | **8.8 s** (at least 7× faster) | 5.4–6.0 min |
+| Peak memory | **~465 MiB** (~40% less) | ~800 MiB |
+| Map size on disk | **68 MB** (2.8–5× smaller) | 343 MB |
 | Runtime | **one native binary**, no Java | Java 25 JVM |
 | Hosting | static files | static files or bundled server |
 
-<sub>Same 7,225-chunk world, same machine: default settings, 16 threads, warm asset cache, output deleted between runs. Commands were <code>vantage render "New World" --out map/</code> and <code>java -Xmx4g -jar bluemap-5.22-cli.jar -r</code>. BlueMap is excellent software; Vantage is built for one-shot full renders. Watch the race replay on the <a href="https://vantage.beacon-mc.io/#numbers">website</a>.</sub>
+<sub>Measured with Vantage 0.15.4 and BlueMap 5.29 on a 4-core cloud VM: a generated 7,225-chunk world, all three dimensions, 4 render threads each, default settings, assets cached, output wiped between runs. Generated worlds favor Vantage more than played ones: on a real 7,225-chunk save (16-thread desktop, BlueMap 5.22, <code>java -Xmx4g -jar bluemap-5.22-cli.jar -r</code>) the gap was 7× faster and 2.8× smaller. BlueMap is excellent software. Method and scripts are in <a href="./docs/benchmarks/README.md">docs/benchmarks</a>; the race replay of the real save is on the <a href="https://vantage.beacon-mc.io/#numbers">website</a>.</sub>
 
 </details>
 

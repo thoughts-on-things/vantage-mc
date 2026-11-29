@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import heroShot from './assets/render-hero.webp';
 import biomesShot from './assets/render-biomes.webp';
 import { DEMO_MANIFEST } from './App.js';
@@ -9,6 +9,23 @@ import { DesktopShowcase } from './DesktopShowcase.js';
 import { BEACON, DOWNLOADS, GITHUB, GitHubIcon, Icon, Mark, STUDIO, useReveal, Wordmark } from './ui.js';
 
 const SERVER = './server/';
+
+// The live hero pulls in three.js (shared with the full viewer chunk), so it
+// only loads where it will look good and cost little: a large screen with a
+// mouse, motion allowed, WebGL2, and no data-saver.
+const HeroWorld = lazy(() => import('./HeroWorld.js').then((m) => ({ default: m.HeroWorld })));
+
+function liveHeroAllowed(): boolean {
+  if (!window.matchMedia('(min-width: 900px) and (pointer: fine)').matches) return false;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (conn?.saveData) return false;
+  try {
+    return Boolean(document.createElement('canvas').getContext('webgl2'));
+  } catch {
+    return false;
+  }
+}
 
 const FEATURES = [
   {
@@ -47,6 +64,26 @@ export function Landing({ onDemo }: { onDemo: () => void }) {
   const root = useReveal<HTMLDivElement>();
   const [demoReady, setDemoReady] = useState<boolean | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [live, setLive] = useState(false);
+  const [liveReady, setLiveReady] = useState(false);
+  const onLiveReady = useCallback(() => setLiveReady(true), []);
+
+  // Start the live hero once the page itself has finished loading.
+  useEffect(() => {
+    if (!demoReady || !liveHeroAllowed()) return;
+    const start = () => window.setTimeout(() => setLive(true), 400);
+    if (document.readyState === 'complete') {
+      const id = start();
+      return () => window.clearTimeout(id);
+    }
+    let id = 0;
+    const onLoad = () => (id = start());
+    window.addEventListener('load', onLoad, { once: true });
+    return () => {
+      window.removeEventListener('load', onLoad);
+      window.clearTimeout(id);
+    };
+  }, [demoReady]);
 
   // The demo render is deployed next to the site (and rendered locally with
   // `just site-demo`). Probe for it so a checkout without one degrades
@@ -85,84 +122,77 @@ export function Landing({ onDemo }: { onDemo: () => void }) {
       </nav>
 
       <header className="hero">
-        <p className="badge reveal">
-          <span className="badge-dot" aria-hidden="true" />
-          Free and open source · Java Edition
-        </p>
-        <h1 className="hero-title reveal">
-          Your Minecraft world, mapped <em>in seconds</em>
-        </h1>
-        <p className="hero-sub reveal">
-          Vantage turns a Java save into a 3D map you can explore in any browser. It runs on your computer, so your
-          world is never uploaded.
-        </p>
-
-        <div className="hero-ctas reveal">
-          <button className="cta cta-primary" onClick={onDemo} disabled={demoReady === false}>
-            Try the live demo
-            <Icon.arrow size={17} className="cta-arrow" />
-          </button>
-          <a className="cta cta-ghost" href="#desktop">
-            <Icon.download size={17} />
-            Download
-          </a>
+        <div className="hero-media" aria-hidden="true">
+          <img className="hero-still" src={heroShot} alt="" width={1920} height={1080} fetchPriority="high" />
+          {live && (
+            <div className={liveReady ? 'hero-live hero-live-on' : 'hero-live'}>
+              <Suspense fallback={null}>
+                <HeroWorld onReady={onLiveReady} />
+              </Suspense>
+            </div>
+          )}
+          <div className="hero-scrim" />
         </div>
-        {demoReady === false && (
-          <p className="hero-note">
-            (demo tiles aren&apos;t rendered in this checkout: run <code>just site-demo</code>)
-          </p>
-        )}
 
-        <dl className="hero-stats reveal">
-          <div>
-            <dd>~4 s</dd>
-            <dt>to map a whole world</dt>
+        <div className="hero-inner">
+          <p className="badge reveal">
+            <span className="badge-dot" aria-hidden="true" />
+            Free and open source · Java Edition
+          </p>
+          <h1 className="hero-title reveal">
+            Your Minecraft world, mapped <em>in seconds</em>
+          </h1>
+          <p className="hero-sub reveal">
+            Vantage turns a Java save into a 3D map you can explore in any browser. It runs on your computer, so your
+            world is never uploaded.
+          </p>
+
+          <div className="hero-ctas reveal">
+            <button className="cta cta-primary" onClick={onDemo} disabled={demoReady === false}>
+              Explore the demo world
+              <Icon.arrow size={17} className="cta-arrow" />
+            </button>
+            <a className="cta cta-ghost" href="#desktop">
+              <Icon.download size={17} />
+              Download
+            </a>
           </div>
-          <div>
-            <dd>3 dimensions</dd>
-            <dt>in one viewer</dt>
-          </div>
-          <div>
-            <dd>~24× smaller</dd>
-            <dt>than raw geometry</dt>
-          </div>
-          <div>
-            <dd>0 uploads</dd>
-            <dt>it all runs locally</dt>
-          </div>
-        </dl>
+          {demoReady === false && (
+            <p className="hero-note">
+              (demo tiles aren&apos;t rendered in this checkout: run <code>just site-demo</code>)
+            </p>
+          )}
+        </div>
+
+        <p className="hero-tag">
+          {liveReady ? (
+            <>
+              <span className="hero-tag-dot" aria-hidden="true" /> Live: the demo world, rendering in your browser
+            </>
+          ) : (
+            'The demo world, rendered by Vantage'
+          )}
+        </p>
       </header>
 
-      <figure className="viewport reveal">
-        <div className="viewport-frame">
-          <div className="viewport-chrome">
-            <span className="dot" />
-            <span className="dot" />
-            <span className="dot" />
-            <span className="viewport-url">vantage.beacon-mc.io/?world=demo</span>
-          </div>
-          <button
-            className="viewport-shot"
-            onClick={onDemo}
-            disabled={demoReady === false}
-            title="Open the live demo"
-          >
-            <img
-              src={heroShot}
-              alt="A coastline in the demo world, rendered in 3D by Vantage: forested hills, beaches and shallow water"
-              width={1920}
-              height={1080}
-            />
-            <span className="viewport-play">
-              <span>
-                <Icon.play size={22} />
-              </span>
-              Open the live demo
-            </span>
-          </button>
+      <dl className="stats reveal">
+        <div>
+          <dd>~4 s</dd>
+          <dt>for 7,000 chunks on a desktop</dt>
         </div>
-        <figcaption>This is the demo world. Click it to explore it live.</figcaption>
-      </figure>
+        <div>
+          <dd>3 dimensions</dd>
+          <dt>in one viewer</dt>
+        </div>
+        <div>
+          <dd>~24× smaller</dd>
+          <dt>than raw geometry</dt>
+        </div>
+        <div>
+          <dd>0 uploads</dd>
+          <dt>it all runs locally</dt>
+        </div>
+      </dl>
 
       <DesktopShowcase />
 
@@ -172,32 +202,42 @@ export function Landing({ onDemo }: { onDemo: () => void }) {
 
       <section className="numbers" id="numbers">
         <p className="kicker reveal">Benchmark</p>
-        <h2 className="reveal">Measured on a real world</h2>
-        <p className="lede reveal">Same world, same machine, both tools from start to finish.</p>
+        <h2 className="reveal">Measured, side by side</h2>
+        <p className="lede reveal">
+          The replay is a real 7,225-chunk save on a 16-thread desktop, against BlueMap 5.22. The table is a
+          controlled run of the latest versions of both.
+        </p>
         <RaceReplay />
         <div className="compare reveal">
           <table>
             <thead>
               <tr>
                 <th />
-                <th className="compare-vantage">Vantage</th>
-                <th>BlueMap CLI</th>
+                <th className="compare-vantage">Vantage 0.15.4</th>
+                <th>BlueMap 5.29 CLI</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <th>Full render, start to finish</th>
                 <td className="compare-vantage compare-win">
-                  3.8 s <span className="compare-chip">7× faster</span>
+                  8.8 s <span className="compare-chip">at least 7× faster</span>
                 </td>
-                <td>28.3 s</td>
+                <td>5.4–6.0 min</td>
+              </tr>
+              <tr>
+                <th>Peak memory</th>
+                <td className="compare-vantage compare-win">
+                  ~465 MiB <span className="compare-chip">~40% less</span>
+                </td>
+                <td>~800 MiB</td>
               </tr>
               <tr>
                 <th>Map size on disk</th>
                 <td className="compare-vantage compare-win">
-                  26 MB <span className="compare-chip">2.8× smaller</span>
+                  68 MB <span className="compare-chip">2.8–5× smaller</span>
                 </td>
-                <td>74 MB</td>
+                <td>343 MB</td>
               </tr>
               <tr>
                 <th>Runtime</th>
@@ -214,10 +254,12 @@ export function Landing({ onDemo }: { onDemo: () => void }) {
             </tbody>
           </table>
           <p className="compare-note">
-            Default settings, 16 threads, warm asset cache, output deleted between runs. BlueMap v5.22. BlueMap is
-            excellent software; Vantage is built for one-shot full renders. The commands to reproduce this are in the{' '}
-            <a href={`${GITHUB}/blob/main/site/README.md#the-benchmark-measured-not-promised`} rel="noreferrer">
-              repo
+            Measured with Vantage 0.15.4 and BlueMap 5.29 on a 4-core cloud VM: a generated 7,225-chunk world, all
+            three dimensions, 4 render threads each, default settings, assets cached, output wiped between runs.
+            Generated worlds favor Vantage more than played ones: on a real 7,225-chunk save (16-thread desktop,
+            BlueMap 5.22) the gap was 7× faster and 2.8× smaller. BlueMap is excellent software.{' '}
+            <a href={`${GITHUB}/blob/main/docs/benchmarks/README.md`} rel="noreferrer">
+              Method and scripts are in the repo
             </a>
             .
           </p>
@@ -326,44 +368,6 @@ export function Landing({ onDemo }: { onDemo: () => void }) {
             <strong>Your site or launcher</strong>
             <span>checks who is allowed in</span>
           </div>
-        </div>
-      </section>
-
-      <section className="yours" id="yours">
-        <div className="yours-card reveal">
-          <div>
-            <h2>
-              Map <em>your</em> world
-            </h2>
-            <p>The demo took one command. Your save works the same way.</p>
-            <p className="yours-privacy">
-              Everything runs on your machine. MIT licensed, with the{' '}
-              <a href={GITHUB} rel="noreferrer">
-                source on GitHub
-              </a>
-              .
-            </p>
-            <div className="yours-actions">
-              <a className="cta cta-primary" href="#desktop">
-                <Icon.download size={17} />
-                Download
-              </a>
-              <a className="cta cta-ghost" href={`${GITHUB}#quick-start`} rel="noreferrer">
-                Quick start
-              </a>
-            </div>
-          </div>
-          <pre className="yours-tree" aria-label="Render output layout">
-            <code>
-              <span className="p">$</span> vantage render {'…'} --out my-map{'\n'}
-              my-map/{'\n'}
-              ├─ manifest.json{'\n'}
-              ├─ terrain.vtexarr{'\n'}
-              ├─ tiles/{'\n'}
-              │{'  '}└─ t.&lt;x&gt;.&lt;z&gt;.vtile{'\n'}
-              └─ lowres/
-            </code>
-          </pre>
         </div>
       </section>
 

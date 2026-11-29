@@ -24,19 +24,21 @@ so nothing Mojang-owned is committed to the repo.
 
 ## The benchmark ("Measured, not promised")
 
-Numbers and the terminal-replay data in `src/assets/race.json` come from real
-runs on one machine — a 16-thread Windows desktop rendering the same
-7,225-chunk world start-to-finish, output wiped between runs, asset caches
-warm:
+The table in `src/Landing.tsx` comes from a controlled run of Vantage 0.15.4
+and BlueMap 5.29 on a 4-core cloud VM. The method, caveats and scripts are in
+[`docs/benchmarks/`](../docs/benchmarks/README.md).
+
+The terminal replay in `src/assets/race.json` is an earlier real run on a
+16-thread Windows desktop, rendering a played 7,225-chunk save start to
+finish, output wiped between runs, asset caches warm:
 
 - `vantage render <save> --out map/` (ReleaseFast build)
 - BlueMap CLI v5.22 (`java -Xmx4g -jar bluemap-5.22-cli.jar -r`,
   `render-thread-count: 16`, overworld only, Java 25)
 
-To refresh: capture each command's output with a line-timestamping wrapper
-(any `spawn`-and-timestamp script; events as `{t, line}` JSON), then bake with
-`node scripts/build-race.mjs <vantage.json> <bluemap.json>` and update the
-table in `src/Landing.tsx`.
+To refresh the replay: capture each command's output with a line-timestamping
+wrapper (any `spawn`-and-timestamp script; events as `{t, line}` JSON), then
+bake with `node scripts/build-race.mjs <vantage.json> <bluemap.json>`.
 
 ## Images
 

@@ -134,7 +134,7 @@ export function RaceReplay() {
           </button>
         ))}
         <span className="race-caption">
-          real terminal output, replayed · {race.world} · same machine, {race.threads} threads
+          real terminal output, replayed · {race.world} · same machine, {race.threads} threads · BlueMap 5.22
         </span>
       </div>
     </div>

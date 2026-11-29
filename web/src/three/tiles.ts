@@ -910,6 +910,10 @@ export class TileManager {
       rec.memoryBytes = geometryBytes(mesh.geometry) + rec.low.heights.byteLength;
       rec.state = 'built';
       this.pendingBuilt++;
+      // Lowres is admitted without a byte check (it is the coarse coverage
+      // under everything), so its arrival can push residency past maxBytes
+      // after the last plan. Reclaim from the farthest hires tiles instead.
+      this.trimToMemoryBudget();
       this.failCounts.delete(key);
       this.pendingAdd.push(key);
       this.invalidate();
@@ -1260,7 +1264,10 @@ export class TileManager {
     if (ray.origin.y > this.maxY + 2 && ray.direction.y < 0) {
       t = (this.maxY + 2 - ray.origin.y) / ray.direction.y;
     }
-    const span = this.opts.viewDistance * 2.5;
+    // March from the terrain band, not the eye, and as far as the streamed
+    // ellipse reaches sideways: a high camera or a wide viewport must not
+    // leave visible hires terrain past the end of the ray.
+    const span = t + this.opts.viewDistance * 2.5 * this.shape.stretch;
     for (; t <= span; t += 0.5) {
       const x = ray.origin.x + ray.direction.x * t;
       const y = ray.origin.y + ray.direction.y * t;

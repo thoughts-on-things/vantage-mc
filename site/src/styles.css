@@ -2282,6 +2282,11 @@ h2 em {
   padding: 0;
 }
 
+.viewer-sheet[hidden],
+.viewer-sheet-backdrop[hidden],
+.viewer-sheet-body > [hidden] {
+  display: none;
+}
 .viewer-sheet-body {
   display: flex;
   flex-direction: column;

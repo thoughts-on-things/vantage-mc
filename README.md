@@ -70,7 +70,7 @@ Builds are published for `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, `aarch
 
 ```sh
 vantage extract                                              # textures, from your installed Minecraft
-vantage render "~/.minecraft/saves/My World" --out my-map    # every dimension, in seconds
+vantage render "$HOME/.minecraft/saves/My World" --out my-map    # every dimension, in seconds
 vantage serve my-map --open                                  # opens the map in your browser
 ```
 
@@ -92,7 +92,7 @@ my-map/
 
 | Goal | Command |
 | --- | --- |
-| Explore right away, rendering on demand | `vantage live "~/.minecraft/saves/My World" --open` |
+| Explore right away, rendering on demand | `vantage live "$HOME/.minecraft/saves/My World" --open` |
 | Keep every cave for the cave view | `vantage render "<save>" --caves full` |
 | Show live players on the map | `vantage live "~/world" --players-file /run/players.json` |
 | Run the multiplayer sidecar ([guide](./docs/server.md)) | `vantage server /srv/minecraft/world` |

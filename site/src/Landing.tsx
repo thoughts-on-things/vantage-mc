@@ -313,7 +313,7 @@ export function Landing({ onDemo }: { onDemo: () => void }) {
             <h3>Render</h3>
             <pre>
               <code>
-                <span className="p">$</span> vantage render &quot;~/.minecraft/saves/My World&quot; --out my-map
+                <span className="p">$</span> vantage render &quot;$HOME/.minecraft/saves/My World&quot; --out my-map
               </code>
             </pre>
             <p>Textures come from your Minecraft install. Every dimension is rendered, and the save is never modified.</p>

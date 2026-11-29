@@ -320,13 +320,6 @@ export const CSS = `
   .vtg-dim-btn { padding: 6px 8px; }
   .vtg-dim-btn:not(.vtg-on) .vtg-dim-label { display: none; }
 }
-/* Phone width: both top corners are taken, so the row joins the bottom stack,
-   sitting just above the navigation cluster. */
-@media (max-width: 640px) {
-  .vtg-dims-tc, .vtg-dims-tl, .vtg-dims-tr, .vtg-dims-bl, .vtg-dims-br {
-    top: auto; bottom: 64px; left: 50%; right: auto; transform: translateX(-50%);
-  }
-}
 
 /* --- small screens (phones, a single Surface Duo screen, split view) -------- */
 /* The bottom corners can't sit beside the navigation cluster any more, so the
@@ -342,7 +335,11 @@ export const CSS = `
   .vtg-panel header { padding: 10px 11px; }
   .vtg-nav { bottom: 12px; gap: 3px; padding: 5px; max-width: calc(100% - 24px); }
   .vtg-depth { left: 12px; }
-  .vtg-dims-tc, .vtg-dims-tl, .vtg-dims-tr, .vtg-dims-bl, .vtg-dims-br { bottom: 112px; }
+  /* Both top corners are taken, so the dimension row joins the bottom stack,
+     above the lighting and quality row. */
+  .vtg-dims-tc, .vtg-dims-tl, .vtg-dims-tr, .vtg-dims-bl, .vtg-dims-br {
+    top: auto; bottom: 112px; left: 50%; right: auto; transform: translateX(-50%);
+  }
 }
 /* Narrow phones: the coordinate readout is the first thing to go, so every
    button in the cluster still fits without scrolling. */

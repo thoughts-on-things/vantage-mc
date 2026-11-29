@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- Source for the social cards in site/public. Regenerate with: node site/scripts/og/render.mjs -->
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+@font-face { font-family: Brico; src: url(../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; }
+@font-face { font-family: Mono; src: url(../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2) format('woff2'); font-weight: 100 800; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #0b0e14; }
+.card { width: 1200px; height: 630px; position: relative; overflow: hidden; color: #eef3fb; font-family: Brico, sans-serif; font-variation-settings: 'opsz' 96, 'wdth' 92; }
+.card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 50%; }
+.card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,14,20,.94) 0%, rgba(11,14,20,.82) 38%, rgba(11,14,20,.1) 72%, transparent); }
+.copy { position: absolute; z-index: 1; left: 72px; top: 0; bottom: 0; width: 600px; display: flex; flex-direction: column; justify-content: center; }
+.brand { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 700; letter-spacing: .01em; margin-bottom: 40px; }
+h1 { margin: 0; font-size: 66px; line-height: 1.04; letter-spacing: -.03em; font-weight: 720; }
+h1 em { font-style: normal; color: #5b9bff; white-space: nowrap; }
+p { margin: 26px 0 0; font: 22px/1.45 Brico, sans-serif; color: #b4c3dc; font-variation-settings: 'opsz' 14, 'wdth' 100; }
+.url { margin-top: 38px; font: 18px Mono, monospace; color: #8aa0c4; }
+</style>
+</head>
+<body>
+<div class="card" id="og">
+  <img src="../../src/assets/render-hero.webp" alt="" />
+  <div class="copy">
+    <div class="brand"><svg width="40" height="40" viewBox="-26 -26 370 370"><g transform="rotate(-7 164 164)"><rect x="0" y="92" width="164" height="164" rx="26" fill="#c9f53f"/><rect x="154" y="0" width="164" height="164" rx="26" fill="#d7ff5f"/><rect x="154" y="154" width="164" height="164" rx="26" fill="#88a938"/><path d="M154 154h164v36L190 318h-36z" fill="#78952f" opacity=".42"/></g></svg>vantage</div>
+    <h1>Your Minecraft world, mapped <em>in seconds</em></h1>
+    <p>A fast 3D map of any Java save, in your browser. Free and open source.</p>
+    <div class="url">vantage.beacon-mc.io</div>
+  </div>
+</div>
+<div class="card" id="og-server">
+  <img src="../../src/assets/render-hero.webp" alt="" />
+  <div class="copy">
+    <div class="brand"><svg width="40" height="40" viewBox="-26 -26 370 370"><g transform="rotate(-7 164 164)"><rect x="0" y="92" width="164" height="164" rx="26" fill="#c9f53f"/><rect x="154" y="0" width="164" height="164" rx="26" fill="#d7ff5f"/><rect x="154" y="154" width="164" height="164" rx="26" fill="#88a938"/><path d="M154 154h164v36L190 318h-36z" fill="#78952f" opacity=".42"/></g></svg>vantage server</div>
+    <h1>Your server&rsquo;s world, <em>live in 3D</em></h1>
+    <p>A read-only map sidecar for Minecraft Java servers. Your login decides who sees it.</p>
+    <div class="url">vantage.beacon-mc.io/server</div>
+  </div>
+</div>
+</body>
+</html>

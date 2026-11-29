@@ -71,6 +71,12 @@ export const CSS = `
 .vtg-title .vtg-ico { color: var(--vtg-accent); font-size: 12px; opacity: 0.9; }
 .vtg-head-extra { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .vtg-body { overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+/* Corner placements for the stock panels (the biome legend keeps the default
+   top-right). Classes rather than inline styles, so the phone layout below and
+   a consumer's own CSS can move them. */
+.vtg-panel-tl { right: auto; left: 16px; width: 216px; }
+.vtg-panel-bl { top: auto; right: auto; bottom: 16px; left: 16px; width: 214px; }
+.vtg-panel-br { top: auto; bottom: 16px; width: 232px; }
 
 .vtg-toggle {
   font: 600 11px var(--vtg-sans); padding: 3px 12px; border-radius: 999px;
@@ -314,12 +320,33 @@ export const CSS = `
   .vtg-dim-btn { padding: 6px 8px; }
   .vtg-dim-btn:not(.vtg-on) .vtg-dim-label { display: none; }
 }
-/* Phone width: both top corners are taken, so the row joins the bottom stack,
-   sitting just above the navigation cluster. */
-@media (max-width: 640px) {
+
+/* --- small screens (phones, a single Surface Duo screen, split view) -------- */
+/* The bottom corners can't sit beside the navigation cluster any more, so the
+   lighting and quality panels move up into a row of their own, sharing the
+   width. Panels never get wider than the screen, and an open panel leaves the
+   map visible above the bottom stack. */
+@media (max-width: 760px) {
+  .vtg-panel { width: min(240px, calc(100% - 24px)); top: 12px; right: 12px; max-height: calc(100% - 196px); }
+  .vtg-panel-tl { left: 12px; }
+  .vtg-panel-bl, .vtg-panel-br { top: auto; bottom: 64px; width: calc(50% - 18px); max-height: calc(100% - 140px); }
+  .vtg-panel-bl { left: 12px; }
+  .vtg-panel-br { right: 12px; }
+  .vtg-panel header { padding: 10px 11px; }
+  .vtg-nav { bottom: 12px; gap: 3px; padding: 5px; max-width: calc(100% - 24px); }
+  .vtg-depth { left: 12px; }
+  /* Both top corners are taken, so the dimension row joins the bottom stack,
+     above the lighting and quality row. */
   .vtg-dims-tc, .vtg-dims-tl, .vtg-dims-tr, .vtg-dims-bl, .vtg-dims-br {
-    top: auto; bottom: 64px; left: 50%; right: auto; transform: translateX(-50%);
+    top: auto; bottom: 112px; left: 50%; right: auto; transform: translateX(-50%);
   }
+}
+/* Narrow phones: the coordinate readout is the first thing to go, so every
+   button in the cluster still fits without scrolling. */
+@media (max-width: 480px) {
+  .vtg-coords, .vtg-coords + .vtg-nav-sep { display: none; }
+  .vtg-nav { gap: 2px; }
+  .vtg-navbtn { width: 32px; height: 32px; }
 }
 
 /* --- centre reticle (navigation reference) -------------------------------- */

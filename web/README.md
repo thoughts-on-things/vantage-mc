@@ -138,6 +138,13 @@ cluster rather than fighting the corner panels. Passing `className` lets you
 re-home it entirely: the desktop app resets its position and drops its glass to
 seat the row inside its own toolbar.
 
+On small screens (phones, one screen of a foldable) the stock panels shrink to
+fit: below 760px the lighting and quality panels move up into a row above the
+navigation cluster, and below 480px the coordinate readout hides so every nav
+button fits without scrolling. The panels' corners come from the
+`vtg-panel-tl`, `vtg-panel-bl` and `vtg-panel-br` classes, so your own CSS can
+move them.
+
 Every dimension directory is a complete render — its own manifest, tiles, LOD
 pyramid and texture array — so `world="/the_nether/manifest.json"` also works,
 and a viewer that only knows about `manifest.json` still gets the overworld at

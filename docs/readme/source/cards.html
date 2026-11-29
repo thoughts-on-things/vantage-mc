@@ -32,8 +32,7 @@ body { font: 16px/1.6 Brico, sans-serif; color: var(--ink); font-variation-setti
   background-size: 40px 40px; mask-image: radial-gradient(70% 70% at 50% 0%, #000, transparent); }
 .inner { position: relative; }
 .mono { font-family: Mono, monospace; }
-em { font-style: normal; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.tile { width: 18px; height: 18px; display: inline-block; border-radius: 5px; background: linear-gradient(var(--blue) 0 38%, #57a64e 38% 100%); box-shadow: 0 0 14px rgba(91,155,255,.55); }
+em { font-style: normal; color: var(--blue); }
 
 /* hero */
 #hero .inner { padding: 34px 56px 52px; text-align: center; }
@@ -46,8 +45,8 @@ h1 { margin: 0; font-size: 74px; line-height: 1.02; letter-spacing: -.028em; fon
 .sub { margin: 22px auto 0; max-width: 640px; font-size: 19px; color: var(--ink-dim); }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 42px; }
 .stats div { padding: 18px 12px 15px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
-.stats b { display: block; font-size: 30px; font-weight: 720; font-variation-settings: 'opsz' 40, 'wdth' 90; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.stats span { font-family: Mono; font-size: 12px; color: var(--ink-faint); }
+.stats b { display: block; font-size: 30px; font-weight: 720; font-variation-settings: 'opsz' 40, 'wdth' 90; color: var(--ink); white-space: nowrap; }
+.stats span { font-size: 13.5px; color: var(--ink-dim); }
 
 /* viewport */
 #viewport { padding: 0; background: #0f131b; }
@@ -98,16 +97,16 @@ h2 { margin: 0; font-size: 38px; line-height: 1.08; letter-spacing: -.022em; fon
   <div class="glow"></div><div class="grid"></div>
   <div class="inner">
     <div class="top">
-      <span class="wordmark"><span class="tile"></span>vantage</span>
+      <span class="wordmark"><svg width="24" height="24" viewBox="-26 -26 370 370"><g transform="rotate(-7 164 164)"><rect x="0" y="92" width="164" height="164" rx="26" fill="#c9f53f"/><rect x="154" y="0" width="164" height="164" rx="26" fill="#d7ff5f"/><rect x="154" y="154" width="164" height="164" rx="26" fill="#88a938"/><path d="M154 154h164v36L190 318h-36z" fill="#78952f" opacity=".42"/></g></svg>vantage</span>
     </div>
-    <div class="badge"><span class="dot"></span>free &amp; open source · vanilla worlds · no mods, no plugins</div>
-    <h1>Your Minecraft world,<br />as a <em>living map</em>.</h1>
-    <p class="sub">Point it at a Java save, get a 3D map in your browser a few seconds later. No upload, no mods, no gameplay plugin.</p>
+    <div class="badge"><span class="dot"></span>Free and open source · Java Edition</div>
+    <h1>Your Minecraft world,<br />mapped <em>in seconds</em></h1>
+    <p class="sub">Vantage turns a Java save into a 3D map you can explore in any browser. It runs on your computer, so your world is never uploaded.</p>
     <div class="stats">
-      <div><b>~4 s</b><span>to map a whole world</span></div>
-      <div><b>120+ FPS</b><span>in your browser</span></div>
-      <div><b>26× smaller</b><span>than raw geometry</span></div>
-      <div><b>0 uploads</b><span>your save stays yours</span></div>
+      <div><b>~4 s</b><span>for 7,000 chunks on a desktop</span></div>
+      <div><b>3 dimensions</b><span>in one viewer</span></div>
+      <div><b>~24× smaller</b><span>than raw geometry</span></div>
+      <div><b>0 uploads</b><span>it all runs locally</span></div>
     </div>
   </div>
 </section>
@@ -115,45 +114,50 @@ h2 { margin: 0; font-size: 38px; line-height: 1.08; letter-spacing: -.022em; fon
 <section class="card" id="viewport">
   <div class="chrome"><i></i><i></i><i></i><span class="url">vantage.beacon-mc.io/?world=demo</span></div>
   <div class="shot">
-    <img src="../../render-hero.jpg" />
-    <span class="play"><span>▶</span> launch the live viewer</span>
+    <img src="../../../site/src/assets/render-hero.webp" />
+    <span class="play"><span>▶</span> Open the live demo</span>
   </div>
 </section>
 
 <section class="card sect" id="bench">
   <div class="glow" style="opacity:.6"></div>
   <div class="inner">
-    <p class="kicker">the numbers</p>
-    <h2>Measured, not <em>promised</em></h2>
-    <p class="lede">Same world, same machine, both tools start to finish.</p>
+    <p class="kicker">Benchmark</p>
+    <h2>Measured, <em>side by side</em></h2>
+    <p class="lede">Vantage 0.15.4 and BlueMap 5.29, both from start to finish.</p>
     <div class="bars">
       <div class="metric">
         <h3>Full render, start to finish</h3>
-        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:13.4%">3.8 s</div><span class="chip">7× faster</span></div></div></div>
-        <div class="row o"><span class="name">BlueMap CLI</span><div class="track"><div class="bar" style="width:100%">28.3 s</div></div></div>
+        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:2.6%;min-width:max-content">8.8 s</div><span class="chip">at least 7× faster</span></div></div></div>
+        <div class="row o"><span class="name">BlueMap</span><div class="track"><div class="bar" style="width:100%">5.4–6.0 min</div></div></div>
+      </div>
+      <div class="metric">
+        <h3>Peak memory</h3>
+        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:58%">~465 MiB</div><span class="chip">~40% less</span></div></div></div>
+        <div class="row o"><span class="name">BlueMap</span><div class="track"><div class="bar" style="width:100%">~800 MiB</div></div></div>
       </div>
       <div class="metric">
         <h3>Map size on disk</h3>
-        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:35.1%">26 MB</div><span class="chip">2.8× smaller</span></div></div></div>
-        <div class="row o"><span class="name">BlueMap CLI</span><div class="track"><div class="bar" style="width:100%">74 MB</div></div></div>
+        <div class="row v"><span class="name">Vantage</span><div class="track"><div class="after"><div class="bar" style="width:19.8%">68 MB</div><span class="chip">2.8–5× smaller</span></div></div></div>
+        <div class="row o"><span class="name">BlueMap</span><div class="track"><div class="bar" style="width:100%">343 MB</div></div></div>
       </div>
     </div>
-    <div class="foot"><span>one native binary vs. Java 25 JVM</span><span>defaults · 16 threads · assets cached · BlueMap v5.22</span></div>
+    <div class="foot"><span>4-core VM · 4 threads · generated 7,225-chunk world · all 3 dimensions</span><span>real played save: 7× faster, 2.8× smaller</span></div>
   </div>
 </section>
 
 <section class="card sect" id="flow">
   <div class="glow" style="opacity:.6"></div>
   <div class="inner">
-    <p class="kicker">now for multiplayer</p>
-    <h2>The world doesn’t have to live on <em>your PC</em></h2>
-    <p class="lede">A read-only, bounded rendering sidecar beside your Java server. Your host keeps the session.</p>
+    <p class="kicker">For servers</p>
+    <h2>Put your server’s map <em>online</em></h2>
+    <p class="lede">Vantage runs next to a Java server and keeps a live map of its world. It only reads the save, and your existing login decides who can see it.</p>
     <div class="flow">
-      <div><small>01 · SOURCE</small><strong>Minecraft save</strong><span>authoritative region files</span></div>
+      <div><small>01</small><strong>Server world</strong><span>region files on disk</span></div>
       <b>→</b>
-      <div class="active"><small>02 · DATA PLANE</small><strong>Vantage sidecar</strong><span>render + bounded cache</span></div>
+      <div class="active"><small>02</small><strong>Vantage</strong><span>renders tiles as players look</span></div>
       <b>→</b>
-      <div><small>03 · ACCESS</small><strong>Launcher / proxy</strong><span>existing player session</span></div>
+      <div><small>03</small><strong>Your site or launcher</strong><span>checks who is allowed in</span></div>
     </div>
     <div class="cmd"><span class="p">$</span>vantage server /srv/minecraft/world --players-file /run/players.json</div>
   </div>

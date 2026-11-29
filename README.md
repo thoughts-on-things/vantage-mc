@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://vantage.beacon-mc.io">
-  <img src="./docs/readme/hero.webp" width="100%" alt="Vantage: your Minecraft world, as a living map. Point it at a Java save, get a 3D map in your browser a few seconds later. About 4 seconds to map a whole world, 120+ FPS in the browser, 26× smaller than raw geometry, zero uploads." />
+  <img src="./docs/readme/hero.webp" width="100%" alt="Vantage: your Minecraft world, mapped in seconds. Vantage turns a Java save into a 3D map you can explore in any browser. About 4 seconds for a 7,000-chunk world on a desktop, three dimensions in one viewer, about 24× smaller than raw geometry, zero uploads." />
 </a>
 
 <br />
@@ -23,24 +23,24 @@
 <br />
 
 <a href="https://vantage.beacon-mc.io/?world=demo">
-  <img src="./docs/readme/demo.webp" width="100%" alt="Textured 3D Minecraft terrain streaming in the Vantage viewer. Click to launch the live demo." />
+  <img src="./docs/readme/demo.webp" width="100%" alt="A coastline in the demo world, rendered in 3D by Vantage. Click to open the live demo." />
 </a>
 
-<p align="center"><sub>That's the live viewer, not a video. Click it to fly around the demo world.</sub></p>
+<p align="center"><sub>This is the demo world. Click it to explore it live.</sub></p>
 
 ## Choose your path
 
 | I want to… | Start here |
 | --- | --- |
-| 🖥️ **Map worlds on my computer** | [Download Vantage Desktop](https://vantage.beacon-mc.io/#desktop) for Windows, macOS or Linux |
-| 🌐 **Explore a multiplayer server's map** | Vantage Desktop → **Servers** → the address your admin gave you ([details](./docs/server.md#connecting-from-vantage-desktop)) |
-| ⌨️ **Render or host maps from the command line** | [Grab the CLI](https://downloads.thoughtsonthingsllc.com/#vantage), then follow the [quick start](#quick-start) |
-| 🧩 **Add the viewer to a web app** | [`@thoughts-on-things/vantage-mc`](https://www.npmjs.com/package/@thoughts-on-things/vantage-mc) · [package guide](./web/README.md) |
-| 🛰️ **Run Vantage beside a multiplayer server** | [Server overview](https://vantage.beacon-mc.io/server/) · [integration guide](./docs/server.md) |
+| **Map worlds on my computer** | [Download Vantage Desktop](https://vantage.beacon-mc.io/#desktop) for Windows, macOS or Linux |
+| **Explore a multiplayer server's map** | Vantage Desktop → **Servers** → the address your admin gave you ([details](./docs/server.md#connecting-from-vantage-desktop)) |
+| **Render or host maps from the command line** | [Grab the CLI](https://downloads.thoughtsonthingsllc.com/#vantage), then follow the [quick start](#quick-start) |
+| **Add the viewer to a web app** | [`@thoughts-on-things/vantage-mc`](https://www.npmjs.com/package/@thoughts-on-things/vantage-mc) · [package guide](./web/README.md) |
+| **Run Vantage next to a multiplayer server** | [Server overview](https://vantage.beacon-mc.io/server/) · [integration guide](./docs/server.md) |
 
 ## Vantage Desktop
 
-**No command line. Just your worlds.** Vantage Desktop finds every Java world on your PC, across Minecraft, Prism, MultiMC, CurseForge, Modrinth, GDLauncher and Beacon. It builds a cave-ready map with the native engine and drops you straight into the 3D viewer. Nothing leaves your machine, and updates install themselves.
+**No command line needed.** Vantage Desktop finds your worlds from Minecraft, Prism, MultiMC, CurseForge, Modrinth, GDLauncher and Beacon. Pick one, and it renders the map (caves included) and opens it. Nothing leaves your machine, and updates install themselves.
 
 | Platform | Get it |
 | --- | --- |
@@ -70,7 +70,7 @@ Builds are published for `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, `aarch
 
 ```sh
 vantage extract                                              # textures, from your installed Minecraft
-vantage render "~/.minecraft/saves/My World" --out my-map    # every dimension, in seconds
+vantage render "$HOME/.minecraft/saves/My World" --out my-map    # every dimension, in seconds
 vantage serve my-map --open                                  # opens the map in your browser
 ```
 
@@ -92,7 +92,7 @@ my-map/
 
 | Goal | Command |
 | --- | --- |
-| Explore right away, rendering on demand | `vantage live "~/.minecraft/saves/My World" --open` |
+| Explore right away, rendering on demand | `vantage live "$HOME/.minecraft/saves/My World" --open` |
 | Keep every cave for the cave view | `vantage render "<save>" --caves full` |
 | Show live players on the map | `vantage live "~/world" --players-file /run/players.json` |
 | Run the multiplayer sidecar ([guide](./docs/server.md)) | `vantage server /srv/minecraft/world` |
@@ -104,92 +104,73 @@ Vantage finds an installed Minecraft client jar automatically when extracting as
 
 ## Why Vantage
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>⚡ Minutes become seconds</h3>
-      Maps a whole world in the time other tools take to boot. Re-render whenever.
-    </td>
-    <td width="50%" valign="top">
-      <h3>🌍 The whole world, always</h3>
-      Zoom from one block to everything ever explored. No fog wall.
-    </td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td width="33%" valign="top"><b>🎯 120+ FPS panning</b><br />Tiles decode on the GPU. No stutter at 16 million triangles.</td>
-    <td width="33%" valign="top"><b>📦 Just static files</b><br />A map is a folder. Any web server, S3 bucket, or Pages site can host it.</td>
-    <td width="33%" valign="top"><b>🔗 Every view is a link</b><br />The camera lives in the URL. Copy, paste, done.</td>
-  </tr>
-  <tr>
-    <td valign="top"><b>⛏️ X-ray for your world</b><br />Slice the map at any depth. Press <kbd>C</kbd> in the viewer.</td>
-    <td valign="top"><b>🔥 Nether and End too</b><br />All three dimensions, one viewer. The Nether renders with its roof off.</td>
-    <td valign="top"><b>🧭 Layers & flight</b><br />Biome legend, day/night lighting, quality presets, free flight. Press <kbd>B</kbd>.</td>
-  </tr>
-  <tr>
-    <td valign="top"><b>🧍 Players, as players</b><br />Live positions drawn as real player models. One JSON file, no plugin needed.</td>
-    <td valign="top"><b>🔒 Private by design</b><br />Everything runs on your machine. Your save is never uploaded.</td>
-    <td valign="top"><b>🧱 Vanilla worlds</b><br />Works on plain Java Edition saves. No mods, no gameplay plugins.</td>
-  </tr>
-</table>
+| | |
+| --- | --- |
+| **Fast** | A whole world renders in seconds, so re-rendering is cheap. |
+| **The whole world, any zoom** | Zoom out until everything you have explored fits on one screen. There is no fog wall. |
+| **Smooth in the browser** | Tiles decode on the GPU, so panning stays smooth even at 16 million triangles. |
+| **A map is a folder** | The output is static files. Host it on any web server, S3 bucket or Pages site. |
+| **Every view is a link** | The camera position lives in the URL. Copy it and the other person sees exactly what you see. |
+| **Nether and End too** | All three dimensions in one viewer. The Nether renders with its roof taken off. |
+| **Biomes, light and flight** | Press <kbd>B</kbd> for the biome layer, change the time of day, or fly through the world with WASD. |
+| **Private** | Everything runs on your machine. Your save is never uploaded or modified. |
+| **Vanilla worlds** | Works on plain Java Edition saves. No mods or gameplay plugins. |
 
 <div align="center">
-  <img src="./docs/render-world.jpg" width="49%" alt="Zoomed all the way out: a whole Minecraft world on one screen through Vantage's level-of-detail map" />
-  <img src="./docs/render-biomes.jpg" width="49%" alt="Vantage's biome layer with its clickable legend" />
+  <img src="./docs/render-biomes.jpg" width="100%" alt="The biome layer: terrain painted by biome, with a clickable legend listing each biome's share of the world" />
   <br />
-  <sub>Zoomed all the way out, the whole world fits on one screen. &nbsp;·&nbsp; The biome layer: click the legend to highlight, hover to identify.</sub>
+  <sub>The biome layer. Click a legend row to highlight it, or hover the map to identify one.</sub>
 </div>
 
 ## The numbers
 
-<img src="./docs/readme/benchmark.webp" width="100%" alt="Benchmark. Full render, start to finish: Vantage 3.8 seconds, BlueMap CLI 28.3 seconds, 7× faster. Map size on disk: Vantage 26 MB, BlueMap CLI 74 MB, 2.8× smaller." />
+<img src="./docs/readme/benchmark.webp" width="100%" alt="Benchmark, Vantage 0.15.4 vs BlueMap 5.29. Full render, start to finish: 8.8 seconds vs 5.4 to 6.0 minutes. Peak memory: about 465 MiB vs about 800 MiB. Map size on disk: 68 MB vs 343 MB." />
 
 <details>
 <summary><b>Full comparison and method</b></summary>
 
-| | **Vantage** | BlueMap CLI |
+| | **Vantage 0.15.4** | BlueMap 5.29 CLI |
 | --- | --- | --- |
-| Full render, start to finish | **3.8 s** (7× faster) | 28.3 s |
-| Map size on disk | **26 MB** (2.8× smaller) | 74 MB |
+| Full render, start to finish | **8.8 s** (at least 7× faster) | 5.4–6.0 min |
+| Peak memory | **~465 MiB** (~40% less) | ~800 MiB |
+| Map size on disk | **68 MB** (2.8–5× smaller) | 343 MB |
 | Runtime | **one native binary**, no Java | Java 25 JVM |
 | Hosting | static files | static files or bundled server |
 
-<sub>Same 7,225-chunk world, same machine: default settings, 16 threads, assets cached, output wiped between runs. Commands were <code>vantage render "New World" --out map/</code> and <code>java -Xmx4g -jar bluemap-5.22-cli.jar -r</code>. BlueMap is excellent software; the difference here is native code. Watch the race replay on the <a href="https://vantage.beacon-mc.io/#numbers">website</a>.</sub>
+<sub>Measured with Vantage 0.15.4 and BlueMap 5.29 on a 4-core cloud VM: a generated 7,225-chunk world, all three dimensions, 4 render threads each, default settings, assets cached, output wiped between runs. Generated worlds favor Vantage more than played ones: on a real 7,225-chunk save (16-thread desktop, BlueMap 5.22, <code>java -Xmx4g -jar bluemap-5.22-cli.jar -r</code>) the gap was 7× faster and 2.8× smaller. BlueMap is excellent software. Method and scripts are in <a href="./docs/benchmarks/README.md">docs/benchmarks</a>; the race replay of the real save is on the <a href="https://vantage.beacon-mc.io/#numbers">website</a>.</sub>
 
 </details>
 
 ## Cave view
 
-**Slice the world open.** Cut the map at any depth and look inside your world. Press <kbd>C</kbd> in the [live demo](https://vantage.beacon-mc.io/?world=demo) to try it.
+**Look inside your world.** Slice the map at any height to see the caves, ores and mineshafts underneath. Press <kbd>C</kbd> in the [live demo](https://vantage.beacon-mc.io/?world=demo) to try it.
 
 <img src="./docs/readme/cave-view.webp" width="100%" alt="The cave view's depth slice peeling a Minecraft world open to reveal the caves underneath" />
 
-- **One extra flag:** `vantage render <save> --caves full`. It costs disk, not render time.
-- Solid rock draws as a dark grid, so caves stand out.
-- The slice depth is part of the URL, so a cave find is a link.
+- **One extra flag:** `vantage render <save> --caves full`. It costs disk space, not render time. The desktop app always keeps caves.
+- Solid rock draws as a dark grid, so the caves stand out.
+- The slice height is part of the URL, so you can share what you find.
 
 ## Live players
 
-**See who's online, and where.** Not a dot on a minimap: the actual player model, walking where they walk.
+**See who's online.** Players appear as their actual models, walking around the map as they play.
 
 <img src="./docs/readme/players.jpg" width="100%" alt="The Vantage map with five players on it: a roster panel on the left, and one player followed by the camera with a highlighted name tag" />
 
-<p align="center"><sub>Click a name to fly there. Pin one and the camera goes with them.</sub></p>
+<p align="center"><sub>Click a name to fly there. Pin someone and the camera follows them.</sub></p>
 
-- **One file, no plugin required.** Your server writes a small JSON roster; Vantage serves and draws it. Already running BlueMap? Point Vantage at the `live/players.json` that plugin already writes.
-- **No server integration at all?** Vantage reads last-known positions straight out of the save, and says so: faint models, "seen 20m ago".
-- Positions steer the background bake too, so the map is already warm where your players are standing.
-- Skins are generated from each player's id by default. No third-party skin service ever learns who is on your server, or who is watching.
+- **No plugin required.** Your server writes a small JSON file and Vantage draws it. If you run BlueMap, point Vantage at the `live/players.json` BlueMap already writes.
+- With no integration at all, Vantage reads last-known positions from the save and shows them faded, with when each player was last seen.
+- Tiles near players render first, so the map is ready where people are.
+- Skins are generated from each player's ID by default, so no outside skin service sees who is online.
 
 Details in [docs/players.md](./docs/players.md).
 
 ## Multiplayer
 
-<img src="./docs/readme/multiplayer.webp" width="100%" alt="Multiplayer flow: Minecraft save (authoritative region files) to the Vantage sidecar (render and bounded cache) to a launcher or proxy (existing player session)." />
+<img src="./docs/readme/multiplayer.webp" width="100%" alt="How a server map is served: the server world (region files on disk) to Vantage (renders tiles as players look) to your site or launcher (checks who is allowed in)." />
 
-`vantage server` runs beside a Java server and streams its persisted world to authorized players. Your host keeps the session; Vantage stays a read-only, bounded rendering sidecar with a small, GET-only protocol that native launchers, browser apps and reverse proxies can all use. Players connect from Vantage Desktop's **Servers** screen, with no save file and no local render.
+**Put your server's map online.** `vantage server` runs next to a Java server and keeps a live map of its world. It only reads the save, and your existing login decides who can see it. Native launchers, web apps and reverse proxies all use the same few GET endpoints. Players connect from Vantage Desktop's **Servers** screen, with no save file and no local render.
 
 **[Server overview](https://vantage.beacon-mc.io/server/)** · [Integration guide](./docs/server.md) · [Protocol (OpenAPI)](./docs/server-openapi.json)
 
@@ -197,14 +178,14 @@ Details in [docs/players.md](./docs/players.md).
 
 | Topic | Where |
 | --- | --- |
-| 🌐 **Product site and live demo** | [vantage.beacon-mc.io](https://vantage.beacon-mc.io) |
-| 🧩 **Web viewer package** | [web/README.md](./web/README.md) |
-| 🛰️ **Multiplayer serving** | [docs/server.md](./docs/server.md) |
-| 🧍 **Live player positions** | [docs/players.md](./docs/players.md) |
-| 📡 **Streaming design** | [docs/streaming.md](./docs/streaming.md) |
-| 🏎️ **Performance roadmap** | [docs/performance-roadmap.md](./docs/performance-roadmap.md) |
-| 🛠️ **Development setup and repo layout** | [CONTRIBUTING.md](./CONTRIBUTING.md) |
-| 📝 **Changelog** | [CHANGELOG.md](./CHANGELOG.md) |
+| **Product site and live demo** | [vantage.beacon-mc.io](https://vantage.beacon-mc.io) |
+| **Web viewer package** | [web/README.md](./web/README.md) |
+| **Multiplayer serving** | [docs/server.md](./docs/server.md) |
+| **Live player positions** | [docs/players.md](./docs/players.md) |
+| **Streaming design** | [docs/streaming.md](./docs/streaming.md) |
+| **Performance roadmap** | [docs/performance-roadmap.md](./docs/performance-roadmap.md) |
+| **Development setup and repo layout** | [CONTRIBUTING.md](./CONTRIBUTING.md) |
+| **Changelog** | [CHANGELOG.md](./CHANGELOG.md) |
 
 ## Community
 

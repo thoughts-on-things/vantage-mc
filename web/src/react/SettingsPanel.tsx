@@ -96,8 +96,7 @@ export function SettingsPanel({ title = 'quality', defaultCollapsed = true, clas
       icon="⚙"
       title={title}
       defaultCollapsed={defaultCollapsed}
-      className={className}
-      style={{ top: 'auto', bottom: 16, right: 16, width: 232 }}
+      className={className ? `vtg-panel-br ${className}` : 'vtg-panel-br'}
     >
       <div className="vtg-sliders">
         <div className="vtg-seg vtg-seg-full">

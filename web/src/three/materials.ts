@@ -9,6 +9,19 @@ import type { DecodedTextureArray, Rgb, TextureAnimation } from '../core/index.j
 export const SKY_TOP: readonly [number, number, number] = [0.3, 0.52, 0.84];
 export const SKY_HORIZON: readonly [number, number, number] = [0.72, 0.83, 0.95];
 
+/** Fog distance in the streaming view metric (see `viewAxes` in
+ *  streaming.ts): horizontal distance from `uFogCenter`, with the lateral axis
+ *  divided by the view shape's stretch. `uFogAxes` = (forward.xz, lateral.xz /
+ *  stretch); (0,−1,1,0) is the plain radial distance. Needs `uFogCenter`
+ *  declared first. */
+export const FOG_METRIC_GLSL = /* glsl */ `
+  uniform vec4 uFogAxes;
+  float fogMetric(vec2 p) {
+    vec2 d = p - uFogCenter;
+    return length(vec2(dot(d, uFogAxes.xy), dot(d, uFogAxes.zw)));
+  }
+`;
+
 const VERT = /* glsl */ `
   in float alayer;
   in vec4 atint;
@@ -40,6 +53,7 @@ const VERT = /* glsl */ `
   uniform vec2 uFogCenter;                         // streaming focus (world XZ)
   uniform float uFogRadial;                        // 1 = fog by XZ distance from
                                                    // uFogCenter, 0 = view depth
+${FOG_METRIC_GLSL}
   out vec2 vUv;
   out vec4 vTint;
   out vec3 vBcol;
@@ -84,8 +98,10 @@ const VERT = /* glsl */ `
     vec4 mv = viewMatrix * wp;
     // Streamed worlds fog by horizontal distance from the streaming focus —
     // exactly the ring where tiles stop — so looking straight down from any
-    // height never hazes the resident map (view-depth fog did).
-    vFog = mix(-mv.z, distance(wp.xz, uFogCenter), uFogRadial);
+    // height never hazes the resident map (view-depth fog did). The distance
+    // is in the streaming view metric, so the clear region is the same
+    // view-aligned ellipse the tiles stream in.
+    vFog = mix(-mv.z, fogMetric(wp.xz), uFogRadial);
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -426,6 +442,7 @@ export function createTerrainMaterial(texData: DecodedTextureArray, opts: Terrai
       uPalette: { value: opts.quantized ? paletteTexture(opts.palette ?? []) : null },
       uFogCenter: { value: new THREE.Vector2() }, // streaming focus (world XZ)
       uFogRadial: { value: 0.0 }, // 1 = radial fog around uFogCenter (streaming)
+      uFogAxes: { value: new THREE.Vector4(0, -1, 1, 0) }, // streaming view metric (see FOG_METRIC_GLSL)
       lightDir: { value: new THREE.Vector3(0.55, 1.0, 0.4).normalize() },
       uBiomeMix: { value: 0 },
       uHi: { value: -1 },
@@ -511,6 +528,7 @@ export function createLowresMaterial(terrain: THREE.ShaderMaterial): THREE.Shade
       uFog: t['uFog']!,
       uFogCenter: t['uFogCenter']!,
       uFogRadial: t['uFogRadial']!,
+      uFogAxes: t['uFogAxes']!,
       uFogDensity: t['uFogDensity']!,
       uExposure: t['uExposure']!,
       uSaturation: t['uSaturation']!,
@@ -524,6 +542,7 @@ export function createLowresMaterial(terrain: THREE.ShaderMaterial): THREE.Shade
       in vec3 acol;
       uniform vec2 uFogCenter;
       uniform float uFogRadial;
+      ${FOG_METRIC_GLSL}
       out vec3 vCol;
       out float vFog;
       out float vWorldY;
@@ -532,7 +551,7 @@ export function createLowresMaterial(terrain: THREE.ShaderMaterial): THREE.Shade
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorldY = wp.y;
         vec4 mv = viewMatrix * wp;
-        vFog = mix(-mv.z, distance(wp.xz, uFogCenter), uFogRadial);
+        vFog = mix(-mv.z, fogMetric(wp.xz), uFogRadial);
         gl_Position = projectionMatrix * mv;
       }
     `,

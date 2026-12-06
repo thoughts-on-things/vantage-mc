@@ -57,7 +57,11 @@ ring up-front with
 `maxTiles` is a count guard; `maxBytes` is the stronger residency limit for
 worlds whose tile complexity varies widely. When a budget cuts the ring short,
 admission stays a contiguous nearest-first disc and the fog wall hugs the real
-frontier, so limits read as distance haze rather than missing tiles. Evicted
+frontier, so limits read as distance haze rather than missing tiles. The ring
+follows the screen: `viewDistance` is the reach straight ahead, and a viewport
+wider than it is tall streams proportionally farther to each side (up to 2.5×,
+with `maxTiles` scaled to match and `maxBytes` left as the hard ceiling), so a
+desktop, an ultrawide, or a spanned dual-screen phone fills its edges. Evicted
 tiles also keep their compressed payloads in a client-side cache
 (`tileCacheBytes`, default 192 MiB), so panning back over explored terrain
 rebuilds instantly instead of re-fetching — on a `vantage server`, instead of

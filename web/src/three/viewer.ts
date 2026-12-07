@@ -1683,14 +1683,17 @@ export class VantageViewer {
    *  adaptive steps taken, floored at `minScale`. `1` without a budget. */
   private budgetScale(ratio: number): number {
     const budget = this.options.frameBudget;
-    if (budget.pixels === undefined && this.budgetSteps === 0) return 1;
+    // A pixel cap that isn't a positive finite number is no cap at all.
+    const pixels = budget.pixels !== undefined && Number.isFinite(budget.pixels) && budget.pixels > 0 ? budget.pixels : undefined;
+    if (pixels === undefined && this.budgetSteps === 0) return 1;
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     // A budget larger than the framebuffer never scales up: clamp the fit
     // first, so the first adaptive step always takes something off.
-    const fit = budget.pixels === undefined ? 1 : Math.min(1, Math.sqrt(budget.pixels / Math.max(1, w * h * ratio * ratio)));
+    const fit = pixels === undefined ? 1 : Math.min(1, Math.sqrt(pixels / Math.max(1, w * h * ratio * ratio)));
     const stepped = fit * this.adaptiveStep() ** this.budgetSteps;
-    return Math.min(1, Math.max(budget.minScale ?? 0.5, stepped));
+    const floor = budget.minScale !== undefined && Number.isFinite(budget.minScale) && budget.minScale > 0 ? Math.min(1, budget.minScale) : 0.5;
+    return Math.min(1, Math.max(floor, stepped));
   }
 
   /** Drop partial slow-frame windows: what they measured (another world,

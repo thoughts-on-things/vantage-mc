@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.0](https://github.com/thoughts-on-things/vantage-mc/compare/v0.16.0...v0.17.0) (2026-12-07)
+
+
+### Features
+
+* **viewer:** frame budget, worldToScreen, and a WebGL2 check for embedders ([#128](https://github.com/thoughts-on-things/vantage-mc/issues/128)) ([fc48ceb](https://github.com/thoughts-on-things/vantage-mc/commit/fc48ceb5d79f14d121588c42b0004ee0ecb9f38b))
+* **viewer:** stream tiles to fill wide viewports ([#123](https://github.com/thoughts-on-things/vantage-mc/issues/123)) ([08107f9](https://github.com/thoughts-on-things/vantage-mc/commit/08107f9caffb973971fa1bf0487348a708492c6e))
+
 ## [0.16.0](https://github.com/thoughts-on-things/vantage-mc/compare/v0.15.4...v0.16.0) (2026-11-29)
 
 

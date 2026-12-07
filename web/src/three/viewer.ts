@@ -2265,8 +2265,12 @@ export class VantageViewer {
     // measure that display's refresh afresh. Only then — the governor's own
     // steps resize too, and re-measuring under slow frames would mistake them
     // for the refresh and stop it adapting.
-    // A new size can leave room above the floor again.
+    // A new size can leave room above the floor again, and frame times
+    // measured at the old size (or across the resize itself) say nothing
+    // about this one.
     this.budgetExhausted = false;
+    this.resetGovernorWindow();
+    this.idleSincePaint = true;
     const dpr = window.devicePixelRatio || 1;
     if (dpr !== this.calibratedDpr) {
       this.calibratedDpr = dpr;

@@ -15,8 +15,50 @@ permissions:
   contents: read
 
 jobs:
+  # Pull requests run only the jobs their files can affect. Pushes to main and
+  # manual runs always run everything. The ruleset requires `CI passed` alone,
+  # so a skipped job never leaves a required check pending.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      zig: ${{ steps.filter.outputs.zig }}
+      web: ${{ steps.filter.outputs.web }}
+      site: ${{ steps.filter.outputs.site }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4.0.3
+        with:
+          filters: |
+            ci: &ci
+              - .github/workflows/ci.yml
+            zig: &zig
+              - *ci
+              - src/**
+              - vendor/**
+              - build.zig
+              - build.zig.zon
+              - docs/server-openapi.json
+            web: &web
+              - *ci
+              - web/**
+            site:
+              - *web
+              - site/**
+            desktop:
+              - *zig
+              - *web
+              - desktop/**
+              - rust-toolchain.toml
+
   build-test:
     name: build & test (${{ matrix.os }})
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.zig == 'true'
     # All three OSes are supported targets (vendored C, one static binary per
     # OS), so all three build and test on every change.
     strategy:
@@ -60,6 +102,8 @@ jobs:
 
   web:
     name: web (node ${{ matrix.node }})
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.web == 'true'
     # 22 is the documented floor (Vitest 5 requires ^22.18 ||
     # ^24.11), 24 the current LTS — test both.
     strategy:
@@ -90,6 +134,8 @@ jobs:
 
   site:
     name: site
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -115,6 +161,8 @@ jobs:
 
   desktop:
     name: desktop (${{ matrix.os }})
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.desktop == 'true'
     # The desktop app ships on all three OSes, so the native host compiles,
     # lints, and tests on all three — release day must never be the first time
     # a platform builds.
@@ -123,6 +171,13 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
+    # CI only checks that the production build works, so it skips the release
+    # profile's LTO and single codegen unit, which cost minutes and change no
+    # behaviour. Releases keep both. Set at job level so rust-cache keys on
+    # them and caches the release dependencies built this way.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -189,3 +244,20 @@ jobs:
       - name: Build desktop app
         working-directory: desktop
         run: npm run desktop:build -- --no-bundle
+
+  # The one check the main ruleset requires. It passes when every job above
+  # passed or was skipped as unaffected, and fails otherwise.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [changes, build-test, format, versions, web, site, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          if [ "$FAILED" = "true" ]; then
+            echo "::error::A CI job failed or was cancelled."
+            exit 1
+          fi

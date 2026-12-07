@@ -53,6 +53,9 @@ export {
   type LightSettings,
   type DisplaySettings,
   type PlayerOptions,
+  type FrameBudget,
+  type AdaptiveBudget,
+  type ScreenPoint,
   VANILLA_DISPLAY,
   DEFAULT_ORBIT_ANGLE,
 } from './viewer.js';

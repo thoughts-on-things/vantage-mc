@@ -66,3 +66,4 @@ export {
   type Rgb,
   type BiomeEntry,
 } from './biome.js';
+export { supportsWebGL2 } from './capability.js';

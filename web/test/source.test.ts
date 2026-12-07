@@ -215,6 +215,31 @@ describe('authenticated HTTP worlds', () => {
     await expect(src.fetchConditional!('https://evil.test/tile', undefined)).rejects.toThrow(/unsafe remote artifact path/);
   });
 
+  it('sends conditional reads past the HTTP cache and leaves plain reads on it', async () => {
+    const inits: RequestInit[] = [];
+    const http = (_input: string, init?: RequestInit) => {
+      inits.push(init ?? {});
+      return Promise.resolve(new Response(JSON.stringify(MANIFEST), { headers: { etag: '"abc"' } }));
+    };
+    const src = await worldFromHttp('https://maps.example.test/world/manifest.json', { fetch: http });
+    await src.fetch('tiles/t.0.0.vtile');
+    await src.fetchConditional!('manifest.json', undefined);
+    await src.fetchConditional!('manifest.json', '"abc"');
+    expect(inits.map((init) => init.cache)).toEqual([undefined, undefined, undefined, 'no-store']);
+  });
+
+  it('applies the credentials policy to every request', async () => {
+    const seen: (RequestCredentials | undefined)[] = [];
+    const http = (_input: string, init?: RequestInit) => {
+      seen.push(init?.credentials);
+      return Promise.resolve(new Response(JSON.stringify(MANIFEST)));
+    };
+    const src = await worldFromHttp('https://maps.example.test/world/manifest.json', { fetch: http, credentials: 'omit' });
+    await src.fetch('tiles/t.0.0.vtile');
+    await src.fetchConditional!('manifest.json', '"abc"');
+    expect(seen).toEqual(['omit', 'omit', 'omit']);
+  });
+
   it('replaces a caller-cased Authorization header instead of duplicating it', async () => {
     const captured: Record<string, string>[] = [];
     const http = (input: string, init?: RequestInit) => {

@@ -1707,7 +1707,8 @@ export class VantageViewer {
     const tuning = adaptive === true ? {} : adaptive;
     return {
       maxSteps: tuning.maxSteps ?? 3,
-      step: tuning.step ?? 0.82,
+      // A step must shrink: anything outside (0, 1) falls back to the default.
+      step: tuning.step !== undefined && Number.isFinite(tuning.step) && tuning.step > 0 && tuning.step < 1 ? tuning.step : 0.82,
       settleMs: tuning.settleMs ?? 4000,
     };
   }
@@ -1729,7 +1730,11 @@ export class VantageViewer {
     if (this.refreshSamples.length < VantageViewer.REFRESH_SAMPLES && this.refreshTicks < VantageViewer.REFRESH_SAMPLES * 2) return;
     this.refreshCalibrated = true;
     const sorted = [...this.refreshSamples].sort((a, b) => a - b);
-    this.refreshMs = sorted[Math.floor(sorted.length * 0.1)] ?? this.refreshMs;
+    const measured = sorted[Math.floor(sorted.length * 0.1)] ?? this.refreshMs;
+    // No display refreshes slower than ~30 Hz. Anything longer means every
+    // tick was already render-bound while calibrating, so assume 60 Hz rather
+    // than adopt the slow frame time as the cadence it is judged against.
+    this.refreshMs = measured > 1000 / 29 ? 1000 / 60 : measured;
     const maxFps = this.options.frameBudget.maxFps;
     if (maxFps && maxFps > 0) this.budgetStride = Math.max(1, Math.floor(1000 / maxFps / this.refreshMs + 0.05));
   }

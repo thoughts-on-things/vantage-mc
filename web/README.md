@@ -98,6 +98,13 @@ const world = await worldFromHttp(
 const viewer = await VantageViewer.mount('#app', { world });
 ```
 
+Conditional reads (the manifest poll of a live world, which carries its own
+`If-None-Match`) skip the browser's HTTP cache, because Chromium fails a 304
+when the cache holds no entry to revalidate against. Every other read keeps
+the default cache mode, so ETag'd tiles revalidate cheaply on a reload. Pass
+`credentials: 'omit'` when embedding another origin's public map so your
+page's cookies never travel with it.
+
 For a direct connection to protocol v1, use
 `worldFromVantageServer('https://map.example/', { accessToken })`. Hosts with
 their own player sessions should prefer an existing session-gated same-origin
@@ -112,6 +119,25 @@ instead of a render loop. Input still draws the same frame it arrives. Pass
 scene, or call `viewer.invalidate()` after mutating it externally.
 `viewer.screenshot()` returns the current view as a PNG data URL (`<MapNav>`
 has a button for it, next to its fullscreen toggle).
+
+When the map is a backdrop rather than the thing being read (a landing hero,
+an ambient preview), cap what it spends with `frameBudget`:
+
+```ts
+<VantageViewer
+  world={world}
+  frameBudget={{ pixels: 2_100_000, maxFps: 60, adaptive: true }}
+/>
+```
+
+`pixels` fits the framebuffer to a pixel count, `maxFps` paints every Nth
+display refresh (measured, so a 144 Hz panel lands on an even 72),
+and `adaptive` steps the render scale down a few times, never back up, when
+painted frames keep running well behind that cadence. All of it multiplies
+under the user's `renderScale`. Check `supportsWebGL2()` from `core` before
+loading the renderer at all; it needs no three.js. To pin HTML to the map,
+`viewer.worldToScreen({ x, y, z }, out)` projects a world point to container
+pixels without allocating.
 
 ### Every dimension
 
@@ -278,7 +304,7 @@ returns only the fields a given version carries (`textured`, `hasBiome`, `fluid`
 
 **`@thoughts-on-things/vantage-mc/core`** — `parseTile`, `parseTextureArray`, `parseManifest`,
 `parseLowresTile`, `maybeInflate`, `isGzip`, `tileKey`, `summarizeBiomes`,
-`biomePalette`, `stripNamespace`, `ByteReader`, `worldFromUrl`,
+`biomePalette`, `stripNamespace`, `ByteReader`, `supportsWebGL2`, `worldFromUrl`,
 `worldFromHttp`, `worldFromVantageServer`; types `DecodedTile`,
 `MeshSection`, `SurfaceMap`, `DecodedTextureArray`, `WorldManifest`,
 `ManifestTile`, `LowresTile`, `BiomeEntry`, `Rgb`, `WorldSource`,
@@ -293,6 +319,7 @@ returns only the fields a given version carries (`textured`, `hasBiome`, `fluid`
 (engine), `VANILLA_DISPLAY`, `DEFAULT_ORBIT_ANGLE`; types `TerrainObjects`,
 `TileMeshes`, `TileManagerOptions`, `TileStats`, `VantageViewerOptions`,
 `LoadOptions`, `StreamingSettings`, `LightSettings`, `DisplaySettings`,
+`FrameBudget`, `AdaptiveBudget`, `ScreenPoint`,
 `PlayerOptions`, `PlayerSettings`, `PlayerView`, `TileInfo`, `ViewMode`.
 Re-exports all of `core`.
 

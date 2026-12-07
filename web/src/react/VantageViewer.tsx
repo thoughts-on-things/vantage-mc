@@ -8,6 +8,7 @@ import {
   VantageViewer as Engine,
   type BiomeEntry,
   type DisplaySettings,
+  type FrameBudget,
   type LightSettings,
   type PlayerOptions,
   type StreamingSettings,
@@ -45,6 +46,10 @@ export interface VantageViewerProps {
   /** Render only when the view changes, with a low-frequency tick for animated
    *  textures. Default `true`; idle maps then use effectively no GPU time. */
   renderOnDemand?: boolean;
+  /** Cap per-frame cost when the map is a backdrop: a pixel budget, a frame-rate
+   *  ceiling and an adaptive render-scale governor (see `FrameBudget`). Read at
+   *  mount; off by default. */
+  frameBudget?: FrameBudget;
   /** Live lighting appearance (ambient floor, daylight, exposure). Applied on
    *  change without re-baking — drive it from a slider for a day/night control. */
   light?: LightSettings;
@@ -105,6 +110,7 @@ export const VantageViewer = forwardRef<Engine | null, VantageViewerProps>(funct
     antialias = true,
     maxPixelRatio = 2,
     renderOnDemand = true,
+    frameBudget,
     light,
     display,
     players,
@@ -136,7 +142,7 @@ export const VantageViewer = forwardRef<Engine | null, VantageViewerProps>(funct
     injectStyles();
     const el = canvasRef.current;
     if (!el) return;
-    const v = new Engine(el, { antialias, maxPixelRatio, renderOnDemand, view, light, display, streaming, players, urlState });
+    const v = new Engine(el, { antialias, maxPixelRatio, renderOnDemand, frameBudget, view, light, display, streaming, players, urlState });
     engineRef.current = v;
     setEngine(v);
 
@@ -179,7 +185,7 @@ export const VantageViewer = forwardRef<Engine | null, VantageViewerProps>(funct
       engineRef.current = null;
       setEngine(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- view/light are initial-only seeds; reload + setLight handle changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- view/light/frameBudget are initial-only seeds; reload + setLight handle changes
   }, [antialias, maxPixelRatio, renderOnDemand]);
 
   // (Re)load whenever the source changes.

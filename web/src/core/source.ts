@@ -49,6 +49,10 @@ export interface HttpWorldOptions {
   headers?: Readonly<Record<string, string>>;
   /** Alternate fetch implementation (for example `@tauri-apps/plugin-http`). */
   fetch?: WorldHttpFetch;
+  /** Cookie policy for every request (`RequestInit.credentials`). Pass
+   *  `'omit'` when embedding another origin's public map so the page's own
+   *  cookies never travel with it. Default: the fetch implementation's own. */
+  credentials?: RequestCredentials;
   /** Safe human-facing source name. Defaults to the manifest URL. */
   label?: string;
 }
@@ -129,9 +133,16 @@ function httpTransport(
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(options.headers ?? {})) headers[name.toLowerCase()] = value;
   if (options.accessToken) headers['authorization'] = `Bearer ${options.accessToken}`;
+  // A request that carries its own validator must skip the HTTP cache:
+  // Chromium treats a 304 as a network error when the cache holds no entry to
+  // revalidate against, which is exactly the state a caller-conditional fetch
+  // leaves it in. Every other read keeps the default cache mode, so ETag'd
+  // tiles revalidate to cheap 304s on a reload instead of re-downloading.
   const request: HttpRequest = (target, signal, extra) =>
     http(target, {
       ...(Object.keys(headers).length > 0 || extra ? { headers: { ...headers, ...extra } } : {}),
+      ...(extra?.['if-none-match'] ? { cache: 'no-store' as const } : {}),
+      ...(options.credentials ? { credentials: options.credentials } : {}),
       ...(signal ? { signal } : {}),
     });
   const resolveTarget = (path: string): string => {

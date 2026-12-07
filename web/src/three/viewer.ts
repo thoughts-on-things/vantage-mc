@@ -72,6 +72,51 @@ export interface DisplaySettings {
   renderScale?: number;
 }
 
+/**
+ * A ceiling on what the viewer spends per frame, for surfaces where the map is
+ * a backdrop rather than the thing being read (a landing hero, an ambient
+ * preview). Every lever is opt-in; leave the option off and the viewer renders
+ * at full `renderScale`, every display refresh it has something to draw.
+ *
+ * Cheapest first:
+ * - `pixels` fits the framebuffer to a pixel count at mount and on resize, so
+ *   a 1440p window does not ask for 4 MP when 2 MP looks the same.
+ * - `maxFps` paints every Nth display refresh instead of every one, so a
+ *   120/144 Hz panel lands on an even cadence at a fraction of the GPU cost.
+ *   N comes from the refresh interval the loop measures, never a fixed number.
+ * - `adaptive` steps the render scale down a few times when painted frames
+ *   keep running well behind that cadence. It never steps back up, so it
+ *   cannot oscillate, and each step needs two slow windows in a row because a
+ *   step reallocates the framebuffer.
+ *
+ * All of it multiplies under the user's `renderScale`, never over it: the
+ * settings panel keeps meaning what it says.
+ */
+export interface FrameBudget {
+  /** Most framebuffer pixels (width × height × pixel ratio²) to allocate. */
+  pixels?: number;
+  /** Paint at most this often. Rounded to a whole divisor of the display's
+   *  refresh, so a 144 Hz panel with `maxFps: 60` paints at 72. */
+  maxFps?: number;
+  /** Lowest scale the budget (pixel fit and adaptive steps together) may
+   *  reach. Default `0.5`. */
+  minScale?: number;
+  /** Step the render scale down while frames run slow. `true` uses the
+   *  defaults below. */
+  adaptive?: boolean | AdaptiveBudget;
+}
+
+/** Tuning for {@link FrameBudget.adaptive}. */
+export interface AdaptiveBudget {
+  /** Most steps down, ever. Default `3`. */
+  maxSteps?: number;
+  /** Scale multiplier per step. Default `0.82`. */
+  step?: number;
+  /** Ignore frame times for this long after each world load, while tiles are
+   *  still streaming in and every frame is expensive. Default `4000` ms. */
+  settleMs?: number;
+}
+
 /** The single, vanilla-faithful display look: neutral grade, full haze, native
  *  scale — clean flat-lit colours that read like the game. */
 export const VANILLA_DISPLAY: Required<DisplaySettings> = {
@@ -169,6 +214,21 @@ export interface VantageViewerOptions {
    *  moment the slice opens or the camera dips underground. `'always'` keeps
    *  every quad drawn. Default `'auto'`. */
   caveGeometry?: 'auto' | 'always';
+  /** Cap per-frame cost for backdrop use. See {@link FrameBudget}. Off by default. */
+  frameBudget?: FrameBudget;
+}
+
+/** Screen position of a world point, from {@link VantageViewer.worldToScreen}. */
+export interface ScreenPoint {
+  /** CSS pixels from the viewer container's left edge. */
+  x: number;
+  /** CSS pixels from the viewer container's top edge. */
+  y: number;
+  /** Normalised device coordinates (-1…1 across the viewport). */
+  ndcX: number;
+  ndcY: number;
+  /** In front of the camera (a point behind it projects mirrored). */
+  inFront: boolean;
 }
 
 /** A tile source: a URL to fetch, a raw buffer, or already-decoded data. */
@@ -438,6 +498,32 @@ export class VantageViewer {
   // The framing the current tile loaded into, so the UI can re-home to it.
   private framedState: { position: THREE.Vector3; distance: number; rotation: number; angle: number; floorY: number } | null = null;
 
+  // Frame budget (frameBudget option). The display refresh interval is measured
+  // from the animation loop itself; `budgetStride` paints every Nth refresh;
+  // `budgetSteps` is how many times the adaptive governor has stepped down.
+  private refreshSamples: number[] = [];
+  private refreshTicks = 0;
+  private refreshCalibrated = false;
+  private calibratedDpr = 0;
+  // Set once a step would no longer lower the pixel ratio (already at the floor).
+  private budgetExhausted = false;
+  private refreshMs = 1000 / 60;
+  private budgetStride = 1;
+  private budgetTick = 0;
+  private budgetSteps = 0;
+  private budgetSince = 0;
+  private slowSum = 0;
+  private slowCount = 0;
+  private slowWindows = 0;
+  // Whether a loop tick since the last paint had nothing to draw. Paints that
+  // follow an idle gap (render-on-demand waiting, the 10 fps animation tick)
+  // are not frame times, so the governor skips them.
+  private idleSincePaint = true;
+  // The container's CSS size, cached on resize for per-frame projection.
+  private viewWidth = 1;
+  private viewHeight = 1;
+  private readonly projectScratch = new THREE.Vector3();
+
   // URL-hash deep links (urlState option): debounce handle for hash writes and
   // the last hash we wrote (so a hashchange we caused isn't re-applied).
   private hashTimer: ReturnType<typeof setTimeout> | null = null;
@@ -457,6 +543,7 @@ export class VantageViewer {
       renderOnDemand: options.renderOnDemand ?? true,
       caveGeometry: options.caveGeometry ?? 'auto',
       players: options.players ?? {},
+      frameBudget: options.frameBudget ?? {},
     };
     this.caveMode = this.options.caveGeometry;
     if (options.light) {
@@ -674,6 +761,8 @@ export class VantageViewer {
     const size = new THREE.Vector3();
     this.bounds.getSize(size);
     this._biomes = [];
+    this.budgetSince = performance.now();
+    this.resetGovernorWindow();
     this.emitter.emit('load', {
       // Streamed worlds: the tile format follows the manifest schema version.
       magic: manifest.format >= 6 ? 'VTLA' : manifest.format >= 5 ? 'VTL9' : manifest.format >= 4 ? 'VTL8' : manifest.format >= 3 ? 'VTL7' : 'VTL6',
@@ -1213,6 +1302,8 @@ export class VantageViewer {
 
     const size = new THREE.Vector3();
     this.bounds.getSize(size);
+    this.budgetSince = performance.now();
+    this.resetGovernorWindow();
     this.emitter.emit('load', {
       magic: tile.magic,
       vertexCount: tile.vertexCount + (tile.fluid?.vertexCount ?? 0),
@@ -1584,7 +1675,104 @@ export class VantageViewer {
   private targetPixelRatio(): number {
     const dpr = window.devicePixelRatio || 1;
     const want = dpr * this.display.renderScale;
-    return Math.max(0.25, Math.min(want, this.options.maxPixelRatio * Math.max(1, this.display.renderScale), 4));
+    const ratio = Math.min(want, this.options.maxPixelRatio * Math.max(1, this.display.renderScale), 4);
+    return Math.max(0.25, ratio * this.budgetScale(ratio));
+  }
+
+  /** The frame budget's multiplier on `ratio`: the pixel fit times the
+   *  adaptive steps taken, floored at `minScale`. `1` without a budget. */
+  private budgetScale(ratio: number): number {
+    const budget = this.options.frameBudget;
+    // A pixel cap that isn't a positive finite number is no cap at all.
+    const pixels = budget.pixels !== undefined && Number.isFinite(budget.pixels) && budget.pixels > 0 ? budget.pixels : undefined;
+    if (pixels === undefined && this.budgetSteps === 0) return 1;
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    // A budget larger than the framebuffer never scales up: clamp the fit
+    // first, so the first adaptive step always takes something off.
+    const fit = pixels === undefined ? 1 : Math.min(1, Math.sqrt(pixels / Math.max(1, w * h * ratio * ratio)));
+    const stepped = fit * this.adaptiveStep() ** this.budgetSteps;
+    const floor = budget.minScale !== undefined && Number.isFinite(budget.minScale) && budget.minScale > 0 ? Math.min(1, budget.minScale) : 0.5;
+    return Math.min(1, Math.max(floor, stepped));
+  }
+
+  /** Drop partial slow-frame windows: what they measured (another world,
+   *  another framebuffer size) no longer describes what is on screen. */
+  private resetGovernorWindow(): void {
+    this.slowSum = 0;
+    this.slowCount = 0;
+    this.slowWindows = 0;
+  }
+
+  private adaptiveBudget(): Required<AdaptiveBudget> | null {
+    const adaptive = this.options.frameBudget.adaptive;
+    if (!adaptive) return null;
+    const tuning = adaptive === true ? {} : adaptive;
+    return {
+      maxSteps: tuning.maxSteps ?? 3,
+      // A step must shrink: anything outside (0, 1) falls back to the default.
+      step: tuning.step !== undefined && Number.isFinite(tuning.step) && tuning.step > 0 && tuning.step < 1 ? tuning.step : 0.82,
+      settleMs: tuning.settleMs ?? 4000,
+    };
+  }
+
+  private adaptiveStep(): number {
+    return this.adaptiveBudget()?.step ?? 1;
+  }
+
+  /** Measure the display refresh from loop deltas. Slow frames only ever
+   *  lengthen an interval, so a low percentile of a second's worth of deltas
+   *  is the refresh itself — a 30 Hz-capped tab or a 50 Hz panel is not a
+   *  slow GPU, and judging against a fixed 60 would say it was. */
+  private measureRefresh(dtMs: number): void {
+    if (this.refreshCalibrated) return;
+    this.refreshTicks += 1;
+    if (dtMs > 0 && dtMs < 100) this.refreshSamples.push(dtMs);
+    // A loop too slow to ever produce a second of sub-100 ms deltas still
+    // calibrates, from what it has (or 60 Hz), so the governor can start.
+    if (this.refreshSamples.length < VantageViewer.REFRESH_SAMPLES && this.refreshTicks < VantageViewer.REFRESH_SAMPLES * 2) return;
+    this.refreshCalibrated = true;
+    const sorted = [...this.refreshSamples].sort((a, b) => a - b);
+    const measured = sorted[Math.floor(sorted.length * 0.1)] ?? this.refreshMs;
+    // No display refreshes slower than ~30 Hz. Anything longer means every
+    // tick was already render-bound while calibrating, so assume 60 Hz rather
+    // than adopt the slow frame time as the cadence it is judged against.
+    this.refreshMs = measured > 1000 / 29 ? 1000 / 60 : measured;
+    const maxFps = this.options.frameBudget.maxFps;
+    if (maxFps && maxFps > 0) this.budgetStride = Math.max(1, Math.floor(1000 / maxFps / this.refreshMs + 0.05));
+  }
+
+  /** The adaptive governor, judged on the interval between back-to-back
+   *  paints. A paint after an idle tick reports `0` and is left out, as is
+   *  anything past a quarter second (a backgrounded tab). */
+  private judgeFrame(now: number, paintedMs: number): void {
+    const tuning = this.adaptiveBudget();
+    if (!tuning || this.budgetExhausted || this.budgetSteps >= tuning.maxSteps) return;
+    if (!this.refreshCalibrated) return;
+    if (now - this.budgetSince < tuning.settleMs) return;
+    if (paintedMs <= 0 || paintedMs >= 250) return;
+    this.slowSum += paintedMs;
+    this.slowCount += 1;
+    if (this.slowCount < VantageViewer.GOVERNOR_WINDOW) return;
+    const average = this.slowSum / this.slowCount;
+    this.slowSum = 0;
+    this.slowCount = 0;
+    const slow = average > this.refreshMs * this.budgetStride * 1.4 && average > 1000 / 55;
+    this.slowWindows = slow ? this.slowWindows + 1 : 0;
+    if (this.slowWindows < 2) return;
+    this.slowWindows = 0;
+    const before = this.renderer.getPixelRatio();
+    this.budgetSteps += 1;
+    this.renderer.setPixelRatio(this.targetPixelRatio());
+    if (this.renderer.getPixelRatio() === before) {
+      // Already at the floor: nothing left to give, so stop judging. Only
+      // steps that lowered the ratio count, so a later resize with more
+      // headroom does not apply ones that never happened.
+      this.budgetSteps -= 1;
+      this.budgetExhausted = true;
+      return;
+    }
+    this.resize();
   }
 
   private applyDisplay(): void {
@@ -1842,6 +2030,35 @@ export class VantageViewer {
     this.needsRender = true;
   }
 
+  /** Where a world point (in blocks) lands on screen, for pinning HTML to the
+   *  map — a marker, a label, a callout. Allocation-free when `out` is passed,
+   *  so it is safe to call every frame. Reflects the camera as of the last
+   *  camera update (`controls.setView`, input, or the previous frame). */
+  worldToScreen(point: { x: number; y: number; z: number }, out?: ScreenPoint): ScreenPoint {
+    // The controls move the camera without refreshing its world matrix (the
+    // renderer does that per draw), so refresh it here or the projection
+    // trails a `setView` or a held frame by one paint.
+    this.camera.updateMatrixWorld();
+    const v = this.projectScratch.set(point.x, point.y, point.z).applyMatrix4(this.camera.matrixWorldInverse);
+    // Camera space looks down -Z, so this holds however far past the far
+    // plane the point is.
+    const inFront = v.z < 0;
+    v.applyMatrix4(this.camera.projectionMatrix);
+    const target = out ?? { x: 0, y: 0, ndcX: 0, ndcY: 0, inFront: false };
+    target.ndcX = v.x;
+    target.ndcY = v.y;
+    target.x = (v.x * 0.5 + 0.5) * this.viewWidth;
+    target.y = (-v.y * 0.5 + 0.5) * this.viewHeight;
+    target.inFront = inFront;
+    return target;
+  }
+
+  /** How many times the adaptive frame budget has stepped the render scale
+   *  down (see {@link FrameBudget}). `0` without one. */
+  get frameBudgetSteps(): number {
+    return this.budgetSteps;
+  }
+
   /** Set the cave-geometry draw policy (see the option of the same name).
    *  Takes effect on the next frame. */
   setCaveGeometry(mode: 'auto' | 'always'): void {
@@ -1884,6 +2101,11 @@ export class VantageViewer {
    *  (100 ms), so a 10 fps tick steps them at exactly their authored rate. */
   private static readonly ANIM_TICK_MS = 100;
 
+  /** Loop deltas used to measure the display refresh (frame budget). */
+  private static readonly REFRESH_SAMPLES = 60;
+  /** Painted frames per adaptive-governor window. */
+  private static readonly GOVERNOR_WINDOW = 60;
+
   /** Manifest poll cadence (ms) while a render is streaming in. */
   private static readonly POLL_MS = 1200;
 
@@ -1899,8 +2121,11 @@ export class VantageViewer {
 
   private frame(): void {
     const now = performance.now();
-    const dtMs = this.lastFrameMs ? now - this.lastFrameMs : 16.7;
+    const sinceLast = this.lastFrameMs ? now - this.lastFrameMs : 0;
+    const dtMs = sinceLast || 16.7;
     this.lastFrameMs = now;
+    const budget = this.options.frameBudget;
+    if (budget.maxFps !== undefined || budget.adaptive) this.measureRefresh(sinceLast);
 
     // Following runs before the controls so the pivot the camera is built from
     // is already on the player this frame, not a frame behind — and so that any
@@ -1970,9 +2195,18 @@ export class VantageViewer {
     // a still view without them costs nothing until the next interaction.
     if (this.hasAnims && now - this.lastRenderMs >= VantageViewer.ANIM_TICK_MS) this.needsRender = true;
     if (!this.options.renderOnDemand) this.needsRender = true;
-    if (!this.needsRender) return;
+    if (!this.needsRender) {
+      this.idleSincePaint = true;
+      return;
+    }
+    // Frame-rate ceiling: hold the pending draw for the next allowed refresh.
+    this.budgetTick += 1;
+    if (this.budgetTick % this.budgetStride !== 0) return;
     this.needsRender = false;
+    const paintedMs = this.lastRenderMs && !this.idleSincePaint ? now - this.lastRenderMs : 0;
     this.lastRenderMs = now;
+    this.idleSincePaint = false;
+    this.judgeFrame(now, paintedMs);
     this.draw(now);
   }
 
@@ -2028,6 +2262,25 @@ export class VantageViewer {
     this.needsRender = true;
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    this.viewWidth = w;
+    this.viewHeight = h;
+    // A move to another monitor shows up as a resize with a new pixel ratio:
+    // measure that display's refresh afresh. Only then — the governor's own
+    // steps resize too, and re-measuring under slow frames would mistake them
+    // for the refresh and stop it adapting.
+    // A new size can leave room above the floor again, and frame times
+    // measured at the old size (or across the resize itself) say nothing
+    // about this one.
+    this.budgetExhausted = false;
+    this.resetGovernorWindow();
+    this.idleSincePaint = true;
+    const dpr = window.devicePixelRatio || 1;
+    if (dpr !== this.calibratedDpr) {
+      this.calibratedDpr = dpr;
+      this.refreshSamples = [];
+      this.refreshTicks = 0;
+      this.refreshCalibrated = false;
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     // A new aspect reshapes the streamed ellipse; fog follows it here, and

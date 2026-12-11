@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BASE_URL, buildFeed, compareVersions, contentType, planFiles } from './publish-downloads.mjs';
+import {
+  BASE_URL,
+  DOWNLOADS_END,
+  DOWNLOADS_START,
+  buildFeed,
+  compareVersions,
+  contentType,
+  downloadsSection,
+  planFiles,
+  withDownloads,
+} from './publish-downloads.mjs';
 
 const DOWNLOAD = BASE_URL;
 const asset = (name) => ({ name, url: `${DOWNLOAD}/${name}` });
@@ -132,4 +142,43 @@ test('versions compare numerically, so an older tag never outranks the live one'
   assert.equal(compareVersions('1.0.0-alpha', '1.0.0-alpha.1'), -1);
   assert.equal(compareVersions('1.0.0-alpha.1', '1.0.0-beta'), -1);
   assert.equal(compareVersions('1.0.0-1', '1.0.0-alpha'), -1);
+});
+
+test('the Download section links every installer and CLI archive at its versioned URL', () => {
+  const section = downloadsSection(planFiles(V0151, '0.15.1'), '0.15.1');
+  assert.ok(section.startsWith(`${DOWNLOADS_START}\n## Download`));
+  assert.ok(section.endsWith(DOWNLOADS_END));
+  for (const name of [
+    'Vantage_0.15.1_x64-setup.exe',
+    'Vantage_0.15.1_x64_en-US.msi',
+    'Vantage_0.15.1_aarch64.dmg',
+    'Vantage_0.15.1_amd64.AppImage',
+    'Vantage-0.15.1-1.x86_64.rpm',
+    'vantage-0.15.1-x86_64-windows.zip',
+    'vantage-0.15.1-aarch64-linux.tar.gz',
+  ]) {
+    assert.ok(section.includes(`(${DOWNLOAD}/${name})`), name);
+  }
+  // Updater payloads and signatures are for the app, not for people.
+  assert.ok(!section.includes('.app.tar.gz'));
+  assert.ok(!section.includes('.sig'));
+  assert.ok(section.includes('npm install @thoughts-on-things/vantage-mc@0.15.1'));
+});
+
+test('the Download section leaves out platforms the release does not have', () => {
+  const section = downloadsSection(planFiles(['vantage-x86_64-linux.tar.gz'], '1.0.0'), '1.0.0');
+  assert.ok(!section.includes('Desktop app'));
+  assert.ok(section.includes('| Linux (x64) |'));
+  assert.ok(!section.includes('Windows'));
+  assert.ok(!section.includes('npm install'));
+});
+
+test('the Download section is appended once and replaced on republish', () => {
+  const notes = '## [1.0.0](https://example.test) (2026-12-11)\n\n### Features\n\n* a thing\n';
+  const first = withDownloads(notes, `${DOWNLOADS_START}\nold\n${DOWNLOADS_END}`);
+  assert.equal(first, `${notes}\n${DOWNLOADS_START}\nold\n${DOWNLOADS_END}\n`);
+  const second = withDownloads(first, `${DOWNLOADS_START}\nnew\n${DOWNLOADS_END}`);
+  assert.equal(second, `${notes}\n${DOWNLOADS_START}\nnew\n${DOWNLOADS_END}\n`);
+  assert.equal(withDownloads('', 'x'), 'x\n');
+  assert.equal(withDownloads(null, 'x'), 'x\n');
 });

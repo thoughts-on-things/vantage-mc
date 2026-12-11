@@ -10,6 +10,10 @@
 //                                 names for links that should never change
 //   vantage/latest.json           the tauri updater feed, uploaded last
 //
+// Last, it adds a Download section to the GitHub release notes that links each
+// installer on the downloads site, so readers do not have to pick through the
+// release's raw asset list (updater payloads, signatures, checksums).
+//
 // It is also the single authoritative writer of latest.json: the desktop
 // matrix finishes in parallel, so the feed is rebuilt here from the assets
 // that actually made it onto the release.
@@ -93,6 +97,74 @@ export function buildFeed(assets, { version, pubDate, readSignature }) {
     else missing.push(key);
   }
   return { feed: { version, pub_date: pubDate, platforms }, missing };
+}
+
+/** The rows of a release's Download section: each link names the release
+ *  asset pattern it points at, and rows or links whose file is missing from
+ *  the release are left out. */
+const DOWNLOAD_TABLES = [
+  {
+    title: 'Desktop app',
+    rows: [
+      ['Windows (x64)', [['Installer (.exe)', /_x64-setup\.exe$/], ['.msi', /_x64[^/]*\.msi$/]]],
+      ['macOS (Apple silicon)', [['.dmg', /_aarch64\.dmg$/]]],
+      ['macOS (Intel)', [['.dmg', /_x64\.dmg$/]]],
+      ['Linux (x64)', [['.AppImage', /_amd64\.AppImage$/], ['.deb', /_amd64\.deb$/], ['.rpm', /\.x86_64\.rpm$/]]],
+    ],
+  },
+  {
+    title: 'Command-line tool',
+    rows: [
+      ['Windows (x64)', [['.zip', /-x86_64-windows\.zip$/]]],
+      ['macOS (Apple silicon)', [['.tar.gz', /-aarch64-macos\.tar\.gz$/]]],
+      ['macOS (Intel)', [['.tar.gz', /-x86_64-macos\.tar\.gz$/]]],
+      ['Linux (x64)', [['.tar.gz', /-x86_64-linux\.tar\.gz$/]]],
+      ['Linux (arm64)', [['.tar.gz', /-aarch64-linux\.tar\.gz$/]]],
+    ],
+  },
+];
+
+export const DOWNLOADS_START = '<!-- vantage-downloads:start -->';
+export const DOWNLOADS_END = '<!-- vantage-downloads:end -->';
+
+/**
+ * Renders the Download section for a release from its planned bucket files
+ * (`planFiles` output). Links point at the versioned files, which never move.
+ */
+export function downloadsSection(files, version) {
+  const names = files.map((file) => file.name).filter((name) => !name.endsWith('.sig'));
+  const url = (name) => `${BASE_URL}/${encodeURIComponent(name)}`;
+  const lines = [DOWNLOADS_START, '## Download', ''];
+  for (const { title, rows } of DOWNLOAD_TABLES) {
+    const rendered = [];
+    for (const [platform, links] of rows) {
+      const found = links.flatMap(([label, pattern]) => {
+        const name = names.find((candidate) => pattern.test(candidate));
+        return name ? [`[${label}](${url(name)})`] : [];
+      });
+      if (found.length > 0) rendered.push(`| ${platform} | ${found.join(' · ')} |`);
+    }
+    if (rendered.length === 0) continue;
+    lines.push(`**${title}**`, '', '| Platform | Download |', '| --- | --- |', ...rendered, '');
+  }
+  if (names.some((name) => name.endsWith('.tgz'))) {
+    lines.push(`**Web viewer:** \`npm install @thoughts-on-things/vantage-mc@${version}\``, '');
+  }
+  lines.push(`Every file has a \`.sha256\` checksum next to it on [the downloads site](${BASE_URL}/).`, DOWNLOADS_END);
+  return lines.join('\n');
+}
+
+/** Puts `section` into a release body, replacing an earlier copy of it so a
+ *  republish does not stack a second one. */
+export function withDownloads(body, section) {
+  const text = (body ?? '').replace(/\r\n/g, '\n');
+  const start = text.indexOf(DOWNLOADS_START);
+  const end = text.indexOf(DOWNLOADS_END);
+  if (start !== -1 && end > start) {
+    return text.slice(0, start) + section + text.slice(end + DOWNLOADS_END.length);
+  }
+  const trimmed = text.trimEnd();
+  return trimmed ? `${trimmed}\n\n${section}\n` : `${section}\n`;
 }
 
 /** Orders versions by SemVer precedence (build metadata is not expected). */
@@ -261,6 +333,18 @@ async function main() {
     // they update onto a build that polls the new feed.
     if (feedPath && !dryRun) {
       run('gh', ['release', 'upload', tag, '--repo', repository, feedPath, '--clobber']);
+    }
+    // Only once every linked file is live.
+    const section = downloadsSection(files, version);
+    if (dryRun) {
+      console.log(section);
+    } else {
+      const release = JSON.parse(run('gh', ['api', `repos/${repository}/releases/tags/${tag}`]));
+      const body = withDownloads(release.body, section);
+      if (body !== release.body) {
+        run('gh', ['api', '-X', 'PATCH', `repos/${repository}/releases/${release.id}`, '-f', `body=${body}`]);
+        console.log(`Added the Download section to the ${tag} release notes`);
+      }
     }
     console.log(`${dryRun ? 'Planned' : 'Published'} ${uploads.length} objects for ${tag} to ${BASE_URL}/`);
   } finally {

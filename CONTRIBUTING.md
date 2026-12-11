@@ -116,6 +116,11 @@ that should appear in a release: `feat:` creates a minor release and `fix:` or
 `perf:` creates a patch release. Add `!` (for example, `feat!:`) and a
 `BREAKING CHANGE:` footer for a major release.
 
+Only `feat`, `fix`, `perf`, and `revert` commits appear in the release notes,
+and the squash-merged PR title becomes the bullet, so write it for someone
+using Vantage ("render 26.4 copper golems", not "refactor block table").
+`docs`, `build`, `refactor`, `ci`, `test`, `chore`, and `style` stay out.
+
 Release Please maintains the release PR and changelog from commits merged to
 `main`. Merging that PR creates the tag and GitHub release, cross-compiles the
 five CLI archives, builds the desktop installers for Windows (MSI + NSIS),
@@ -126,7 +131,8 @@ the GitHub release, the **Publish to downloads site** job copies them to
 [downloads.thoughtsonthingsllc.com/vantage/](https://downloads.thoughtsonthingsllc.com/#vantage)
 (the `downloads` R2 bucket), refreshes the version-free copies under
 `vantage/latest/`, and writes the `vantage/latest.json` update feed the desktop
-app polls. A failed publish job can be retried safely; uploads are
+app polls, then adds a Download section to the release notes that links each
+installer there. A failed publish job can be retried safely; uploads are
 overwrite-safe and npm publishing first checks whether that exact version
 already exists. To republish an existing release, run the Release workflow by
 hand with `publish_tag` set (for example `v0.15.1`).

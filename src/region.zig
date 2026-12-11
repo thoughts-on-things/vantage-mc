@@ -1,6 +1,11 @@
-//! Anvil region (.mca) reader.
+//! Region files: naming, format detection, and the Anvil (.mca) reader.
 //!
-//! Layout (see minecraft.wiki "Region file format"):
+//! A save's region directory holds one file per 32×32 chunks, either vanilla
+//! Anvil (`r.X.Z.mca`) or Linear (`r.X.Z.linear`, see linear.zig). Both store
+//! the same chunk NBT, so everything above this layer — chunk decoding,
+//! meshing, caching — is format-agnostic.
+//!
+//! Anvil layout (see minecraft.wiki "Region file format"):
 //!   0x0000..0x0FFF  location table: 1024 x 4-byte BE entries
 //!                   [3-byte sector offset][1-byte sector count]
 //!   0x1000..0x1FFF  timestamp table (ignored here)
@@ -11,8 +16,61 @@
 
 const std = @import("std");
 const compress = @import("compress.zig");
+const linear = @import("linear.zig");
 
 pub const SECTOR = 4096;
+
+/// Chunks per region (32×32); a chunk's index is `z*32 + x`.
+pub const CHUNKS = 1024;
+
+pub const Format = enum {
+    anvil,
+    linear,
+
+    pub fn extension(self: Format) []const u8 {
+        return switch (self) {
+            .anvil => ".mca",
+            .linear => ".linear",
+        };
+    }
+};
+
+/// Which of a region's chunks exist, by index `z*32 + x`.
+pub const Presence = std.StaticBitSet(CHUNKS);
+
+pub fn chunkIndex(lx: u5, lz: u5) usize {
+    return @as(usize, lz) * 32 + lx;
+}
+
+pub const Name = struct { x: i32, z: i32, format: Format };
+
+/// "r.-2.1.mca" -> {-2, 1, .anvil}; "r.0.3.linear" -> {0, 3, .linear}.
+pub fn parseName(name: []const u8) ?Name {
+    if (!std.mem.startsWith(u8, name, "r.")) return null;
+    inline for (comptime std.enums.values(Format)) |format| {
+        const ext = comptime format.extension();
+        if (std.mem.endsWith(u8, name, ext) and name.len > "r.".len + ext.len) {
+            const mid = name["r.".len .. name.len - ext.len];
+            const dot = std.mem.indexOfScalar(u8, mid, '.') orelse return null;
+            const x = std.fmt.parseInt(i32, mid[0..dot], 10) catch return null;
+            const z = std.fmt.parseInt(i32, mid[dot + 1 ..], 10) catch return null;
+            return .{ .x = x, .z = z, .format = format };
+        }
+    }
+    return null;
+}
+
+/// The chunks an Anvil location table marks present. A short (truncated)
+/// table marks none, matching how the window reader treats it.
+pub fn anvilPresence(table: []const u8) Presence {
+    var p: Presence = .empty;
+    if (table.len < SECTOR) return p;
+    for (0..CHUNKS) |i| {
+        const e = table[i * 4 ..][0..4];
+        if (e[0] != 0 or e[1] != 0 or e[2] != 0 or e[3] != 0) p.set(i);
+    }
+    return p;
+}
 
 pub const Compression = enum(u8) {
     gzip = 1,
@@ -85,4 +143,52 @@ pub fn decompress(allocator: std.mem.Allocator, raw: RawChunk) ![]u8 {
         .none => allocator.dupe(u8, raw.data),
         else => error.UnsupportedCompression,
     };
+}
+
+/// A whole region file already in memory, either format — the single-file
+/// debug commands (`mesh`, `histo`, `biomes`) read through this. The format
+/// comes from the file's contents: Linear files carry a signature, Anvil
+/// files have none.
+pub const File = union(Format) {
+    anvil: Region,
+    linear: linear.Decoded,
+
+    /// Linear payloads are decompressed into `arena` up front.
+    pub fn fromBytes(arena: std.mem.Allocator, bytes: []const u8) !File {
+        if (linear.hasSignature(bytes)) return .{ .linear = try linear.decodeFile(arena, bytes) };
+        return .{ .anvil = Region.fromBytes(bytes) };
+    }
+
+    /// The chunk's uncompressed NBT, or null if absent. Anvil payloads
+    /// inflate into `arena`; Linear ones are already resident.
+    pub fn chunkNbt(self: File, arena: std.mem.Allocator, lx: u5, lz: u5) !?[]const u8 {
+        switch (self) {
+            .anvil => |reg| {
+                const raw = (try reg.rawChunk(lx, lz)) orelse return null;
+                return try decompress(arena, raw);
+            },
+            .linear => |dec| return dec.chunk(lx, lz),
+        }
+    }
+};
+
+test "parseName" {
+    try std.testing.expectEqual(Name{ .x = -2, .z = 1, .format = .anvil }, parseName("r.-2.1.mca").?);
+    try std.testing.expectEqual(Name{ .x = 0, .z = 0, .format = .anvil }, parseName("r.0.0.mca").?);
+    try std.testing.expectEqual(Name{ .x = 3, .z = -7, .format = .linear }, parseName("r.3.-7.linear").?);
+    try std.testing.expect(parseName("r.0.mca") == null);
+    try std.testing.expect(parseName("r..mca") == null);
+    try std.testing.expect(parseName("level.dat") == null);
+    try std.testing.expect(parseName("r.0.0.mcc") == null);
+    try std.testing.expect(parseName("r.0.0.linear.wip") == null);
+}
+
+test "anvilPresence follows the location table" {
+    var table = @as([SECTOR]u8, @splat(0));
+    table[chunkIndex(5, 2) * 4 + 2] = 2; // offset 2
+    table[chunkIndex(5, 2) * 4 + 3] = 1; // one sector
+    const p = anvilPresence(&table);
+    try std.testing.expectEqual(@as(usize, 1), p.count());
+    try std.testing.expect(p.isSet(chunkIndex(5, 2)));
+    try std.testing.expectEqual(@as(usize, 0), anvilPresence(table[0..100]).count());
 }

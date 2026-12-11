@@ -7,7 +7,6 @@
 
 const std = @import("std");
 const region = @import("region.zig");
-const nbt = @import("nbt.zig");
 const chunk = @import("chunk.zig");
 
 pub const AIR: u16 = 0;
@@ -245,19 +244,17 @@ fn isAir(name: []const u8) bool {
 }
 
 /// Assemble a grid over region-local chunk coords [cx0..cx1] x [cz0..cz1]
-/// (inclusive, each 0..31). Chunks that are absent or fail to decode are skipped
-/// (counted in `stats`), never fatal.
+/// (inclusive, each 0..31) of one in-memory region file. Chunks that are
+/// absent or fail to decode are skipped (counted in `stats`), never fatal.
 pub fn assemble(
     arena: std.mem.Allocator,
-    region_bytes: []const u8,
+    reg: region.File,
     cx0: u5,
     cz0: u5,
     cx1: u5,
     cz1: u5,
     stats: *Stats,
 ) !Grid {
-    const reg = region.Region.fromBytes(region_bytes);
-
     var loaded: std.ArrayList(chunk.Chunk) = .empty;
     var cz: u32 = cz0;
     while (cz <= cz1) : (cz += 1) {
@@ -446,12 +443,9 @@ pub fn trimTop(g: *Grid, cut: i32) void {
     g.bsy = new_bsy;
 }
 
-pub fn decodeChunk(arena: std.mem.Allocator, reg: region.Region, cx: u5, cz: u5) !?chunk.Chunk {
-    const raw = (try reg.rawChunk(cx, cz)) orelse return null;
-    const nbt_bytes = try region.decompress(arena, raw);
-    var parser = nbt.Parser{ .buf = nbt_bytes, .arena = arena };
-    const root = try parser.parseRoot();
-    return try chunk.decode(arena, root);
+pub fn decodeChunk(arena: std.mem.Allocator, reg: region.File, cx: u5, cz: u5) !?chunk.Chunk {
+    const nbt_bytes = (try reg.chunkNbt(arena, cx, cz)) orelse return null;
+    return try chunk.decodeNbt(arena, nbt_bytes);
 }
 
 test "air-only sections don't stretch the grid's vertical extent" {

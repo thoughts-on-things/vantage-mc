@@ -28,6 +28,7 @@ pub fn build(b: *std.Build) void {
     // modules.
     exe.root_module.addImport("libdeflate", translateHeader(b, "vendor/libdeflate/libdeflate.h", target, optimize));
     exe.root_module.addImport("stb_image", translateHeader(b, "vendor/stb/stb_image.h", target, optimize));
+    exe.root_module.addImport("zstd", translateHeader(b, "vendor/zstd/lib/zstd.h", target, optimize));
     // Embed the public protocol contract from docs/ into the binary so
     // `GET /v1/openapi.json`, repository docs, and launcher generation all use
     // one exact source of truth.
@@ -57,6 +58,28 @@ pub fn build(b: *std.Build) void {
         // such as O_CLOEXEC visible on glibc (arm/cpu_features.c).
         .flags = &.{"-std=gnu11"},
     });
+    // Vendored zstd (Linear region decompression): the reference decoder,
+    // decompression-only subset. ZSTD_TRACE is off so no weak symbols are
+    // needed (not every target linker has them).
+    exe.root_module.addIncludePath(b.path("vendor/zstd/lib"));
+    exe.root_module.addCSourceFiles(.{
+        .files = &.{
+            "vendor/zstd/lib/common/debug.c",
+            "vendor/zstd/lib/common/entropy_common.c",
+            "vendor/zstd/lib/common/error_private.c",
+            "vendor/zstd/lib/common/fse_decompress.c",
+            "vendor/zstd/lib/common/xxhash.c",
+            "vendor/zstd/lib/common/zstd_common.c",
+            "vendor/zstd/lib/decompress/huf_decompress.c",
+            "vendor/zstd/lib/decompress/zstd_ddict.c",
+            "vendor/zstd/lib/decompress/zstd_decompress.c",
+            "vendor/zstd/lib/decompress/zstd_decompress_block.c",
+        },
+        .flags = &.{ "-std=gnu11", "-DZSTD_TRACE=0" },
+    });
+    // x86-64 Huffman fast path; the file assembles to nothing on targets
+    // zstd doesn't enable it for (see ZSTD_ENABLE_ASM_X86_64_BMI2).
+    exe.root_module.addAssemblyFile(b.path("vendor/zstd/lib/decompress/huf_decompress_amd64.S"));
     // Vendored stb_image (PNG decode) — C interop. PNG-only, decode-from-memory
     // (see the impl TU).
     exe.root_module.addIncludePath(b.path("vendor/stb"));

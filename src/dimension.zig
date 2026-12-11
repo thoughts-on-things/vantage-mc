@@ -27,6 +27,7 @@
 //!    live here as viewer defaults and ship in the manifest's `atmosphere`.
 
 const std = @import("std");
+const world = @import("world.zig");
 
 pub const Kind = enum { overworld, nether, end, custom };
 
@@ -204,7 +205,7 @@ fn eqIgnoreCase(a: []const u8, b: []const u8) bool {
 /// One dimension of a save that actually has region files on disk.
 pub const Found = struct {
     profile: Profile,
-    /// Directory holding the `r.X.Z.mca` files.
+    /// Directory holding the `r.X.Z.mca` / `r.X.Z.linear` files.
     region_dir: []const u8,
 };
 
@@ -353,15 +354,7 @@ fn trimTrailingSeparators(path: []const u8) []const u8 {
     return p;
 }
 
-fn dirHasRegions(io: std.Io, path: []const u8) !bool {
-    var dir = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch return false;
-    defer dir.close(io);
-    var it = dir.iterate();
-    while (try it.next(io)) |e| {
-        if (e.kind == .file and std.mem.startsWith(u8, e.name, "r.") and std.mem.endsWith(u8, e.name, ".mca")) return true;
-    }
-    return false;
-}
+const dirHasRegions = world.dirHasRegions;
 
 /// The render output directory for a dimension: the root for the overworld
 /// (so existing renders, deploys and viewer URLs are unchanged), a slug

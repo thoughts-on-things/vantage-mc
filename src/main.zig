@@ -1,19 +1,19 @@
 //! Vantage CLI.
 //!
 //! Subcommands:
-//!   vantage mesh  <region.mca> <out.vtile> [cx0 cz0 cx1 cz1]
+//!   vantage mesh  <region file> <out.vtile> [cx0 cz0 cx1 cz1]
 //!       Decode a rectangular range of chunks (region-local coords 0..31,
 //!       inclusive; default 0 0 0 0 = one chunk), build a culled cube mesh, and
 //!       write a v1 `.vtile` — the asset-free flat-color path.
 //!
-//!   vantage histo <region.mca> [localX localZ]
+//!   vantage histo <region file> [localX localZ]
 //!       Block histogram for one chunk (default 0 0). Also runs when no
-//!       subcommand is given, for back-compat: `vantage <region.mca> [lx lz]`.
+//!       subcommand is given, for back-compat: `vantage <region file> [lx lz]`.
 
 const std = @import("std");
 const compress = @import("compress.zig");
-const nbt = @import("nbt.zig");
 const region = @import("region.zig");
+const linear = @import("linear.zig");
 const chunk = @import("chunk.zig");
 const grid = @import("grid.zig");
 const mesh = @import("mesh.zig");
@@ -134,10 +134,10 @@ fn printUsage() void {
         \\  vantage extract [client.jar]
         \\      Extract the assets a render needs into ~/.cache/vantage/assets/<version>.
         \\      With no argument, uses the newest jar in your .minecraft/versions.
-        \\  vantage mesh    <region.mca> <out.vtile> [cx0 cz0 cx1 cz1]
-        \\  vantage meshtex <region.mca> <out.vtile> <assets/minecraft dir> [cx0 cz0 cx1 cz1] [--light flat|smooth] [--biome-blend on|off]
-        \\  vantage histo   <region.mca> [localX localZ]
-        \\  vantage biomes  <region.mca> [cx0 cz0 cx1 cz1]
+        \\  vantage mesh    <region file> <out.vtile> [cx0 cz0 cx1 cz1]
+        \\  vantage meshtex <region file> <out.vtile> <assets/minecraft dir> [cx0 cz0 cx1 cz1] [--light flat|smooth] [--biome-blend on|off]
+        \\  vantage histo   <region file> [localX localZ]
+        \\  vantage biomes  <region file> [cx0 cz0 cx1 cz1]
         \\  vantage resolve <assets/minecraft dir> <block-name> [state e.g. axis=x]
         \\  vantage texinfo <assets/minecraft dir> <block-name...>
         \\
@@ -325,6 +325,58 @@ fn bakeMemoryBudget(explicit_mib: ?usize) usize {
     return std.math.clamp(physical / 8, 512 * MiB, 1024 * MiB);
 }
 
+/// Linear regions decompress a whole region (or bucket) to read any chunk, so
+/// their worlds keep decompressed frames in a cache shared by all workers;
+/// it's carved out of the bake budget. Frames in use are pinned whatever the
+/// budget, so it only sets how many idle ones are kept for the next tiles:
+/// with region-grouped bake order that's the current region and its
+/// neighbours, a few real regions' worth. Anvil-only worlds need none.
+/// Pinned frames aren't counted against the bake budget either: in the worst
+/// case a v1 world holds workers × 4 decompressed regions (a tile window and
+/// its apron can straddle four), though grouped order usually has workers
+/// sharing the same one or two.
+fn linearCacheBudget(loaded: []const world.LoadedRegion, memory_budget: usize) usize {
+    if (!world.hasLinear(loaded)) return 0;
+    return std.math.clamp(memory_budget / 8, 64 * MiB, 512 * MiB);
+}
+
+/// Bake tiles of a Linear world grouped by the 32×32-chunk region they fall
+/// in, instead of in manifest (row) order: consecutive tiles then share
+/// cached frames, where row order would cycle through a whole row of regions
+/// before returning to one. Returns the permutation of `tile_keys` indices.
+fn regionGroupedOrder(a: std.mem.Allocator, tile_keys: []const u64, tile_chunks: i32) ![]u32 {
+    const order = try a.alloc(u32, tile_keys.len);
+    for (order, 0..) |*o, i| o.* = @intCast(i);
+    const Ctx = struct {
+        keys: []const u64,
+        tile_chunks: i32,
+        fn group(ctx: @This(), i: u32) [2]i32 {
+            const tx, const tz = world.unpackChunk(ctx.keys[i]);
+            return .{ @divFloor(tz * ctx.tile_chunks, 32), @divFloor(tx * ctx.tile_chunks, 32) };
+        }
+        fn lessThan(ctx: @This(), lhs: u32, rhs: u32) bool {
+            const l = ctx.group(lhs);
+            const r = ctx.group(rhs);
+            if (l[0] != r[0]) return l[0] < r[0];
+            if (l[1] != r[1]) return l[1] < r[1];
+            return lhs < rhs;
+        }
+    };
+    std.mem.sort(u32, order, Ctx{ .keys = tile_keys, .tile_chunks = tile_chunks }, Ctx.lessThan);
+    return order;
+}
+
+test "regionGroupedOrder groups tiles by region, row order within" {
+    // 8-chunk tiles: four per region side. Row order (z, x) over two regions
+    // side by side interleaves them; grouped order finishes one first.
+    var keys: std.ArrayList(u64) = .empty;
+    defer keys.deinit(std.testing.allocator);
+    for (0..2) |tz| for (0..8) |tx| try keys.append(std.testing.allocator, world.packChunk(@intCast(tx), @intCast(tz)));
+    const order = try regionGroupedOrder(std.testing.allocator, keys.items, 8);
+    defer std.testing.allocator.free(order);
+    try std.testing.expectEqualSlices(u32, &.{ 0, 1, 2, 3, 8, 9, 10, 11, 4, 5, 6, 7, 12, 13, 14, 15 }, order);
+}
+
 /// `vantage server` is a dedicated service, so its default bake pool is
 /// sized like one: a quarter of physical RAM, clamped 512 MiB – 4 GiB. More
 /// budget means more concurrent bake slots, which is what prebake throughput
@@ -333,6 +385,14 @@ fn serverBakeMemoryBudget(explicit_mib: ?usize) usize {
     if (explicit_mib) |mib| return std.math.mul(usize, mib, MiB) catch std.math.maxInt(usize);
     const physical: usize = @intCast(@min(std.process.totalSystemMemory() catch 4 * 1024 * MiB, std.math.maxInt(usize)));
     return std.math.clamp(physical / 4, 512 * MiB, 4096 * MiB);
+}
+
+fn printBakeBudget(workers: usize, budget: usize, worker_bytes: usize, cache_bytes: usize) void {
+    std.debug.print("bakes:   {d} concurrent · {d} MiB budget · ~{d} MiB/worker", .{ workers, budget / MiB, worker_bytes / MiB });
+    // Frames in use stay pinned past the cache budget: a v1 tile window holds
+    // up to four whole decompressed regions per worker (see linearCacheBudget).
+    if (cache_bytes > 0) std.debug.print(" · {d} MiB Linear region cache, plus frames in use", .{cache_bytes / MiB});
+    std.debug.print("\n", .{});
 }
 
 fn bakeWorkerCount(cpu_count: usize, work_items: usize, requested: ?usize, memory_bytes: usize, per_worker: usize) usize {
@@ -513,7 +573,7 @@ fn runMesh(init: std.process.Init, a: std.mem.Allocator, args: []const []const u
     const bytes = try std.Io.Dir.cwd().readFileAlloc(init.io, region_path, a, .unlimited);
 
     var stats: grid.Stats = .{};
-    const g = try grid.assemble(a, bytes, cx0, cz0, cx1, cz1, &stats);
+    const g = try grid.assemble(a, try region.File.fromBytes(a, bytes), cx0, cz0, cx1, cz1, &stats);
     const m = try mesh.build(a, g);
     const blob = try tile.serialize(a, m);
 
@@ -567,7 +627,7 @@ fn runMeshTex(init: std.process.Init, a: std.mem.Allocator, args: []const []cons
     const bytes = try std.Io.Dir.cwd().readFileAlloc(init.io, region_path, a, .unlimited);
 
     var stats: grid.Stats = .{};
-    const g = try grid.assemble(a, bytes, cx0, cz0, cx1, cz1, &stats);
+    const g = try grid.assemble(a, try region.File.fromBytes(a, bytes), cx0, cz0, cx1, cz1, &stats);
 
     const resolver: model.Resolver = .{ .arena = a, .io = init.io, .root = assets };
     var builder = try texture.Builder.init(a, init.io, assets);
@@ -765,7 +825,7 @@ fn loadDimension(
     assets: []const u8,
     overworld_spawn: ?[3]i32,
 ) !WorldLoad {
-    const loaded = try world.loadRegions(a, io, found.region_dir);
+    const loaded = try world.loadRegions(a, io, found.region_dir, &.{});
     const bounds = world.populatedBounds(loaded);
     const populated = if (bounds.count == 0)
         std.AutoHashMap(u64, void).init(a)
@@ -832,8 +892,7 @@ fn enumerateTilesSpawnOutward(
     var tile_set = std.AutoHashMap(u64, void).init(a);
     var pit = populated.keyIterator();
     while (pit.next()) |key| {
-        const cx: i32 = @bitCast(@as(u32, @truncate(key.* >> 32)));
-        const cz: i32 = @bitCast(@as(u32, @truncate(key.*)));
+        const cx, const cz = world.unpackChunk(key.*);
         if (radius > 0 and (@abs(cx - centre_cx) > radius or @abs(cz - centre_cz) > radius)) continue;
         try tile_set.put(world.packChunk(@divFloor(cx, tile_chunks), @divFloor(cz, tile_chunks)), {});
     }
@@ -847,10 +906,8 @@ fn enumerateTilesSpawnOutward(
     const SortCtx = struct { tx: i32, tz: i32 };
     std.mem.sort(u64, keys, SortCtx{ .tx = centre_tx, .tz = centre_tz }, struct {
         fn lt(c: SortCtx, x: u64, y: u64) bool {
-            const xx: i32 = @bitCast(@as(u32, @truncate(x >> 32)));
-            const xz: i32 = @bitCast(@as(u32, @truncate(x)));
-            const yx: i32 = @bitCast(@as(u32, @truncate(y >> 32)));
-            const yz: i32 = @bitCast(@as(u32, @truncate(y)));
+            const xx, const xz = world.unpackChunk(x);
+            const yx, const yz = world.unpackChunk(y);
             const dx1: i64 = xx - c.tx;
             const dz1: i64 = xz - c.tz;
             const dx2: i64 = yx - c.tx;
@@ -1192,12 +1249,9 @@ fn renderDimension(
     // set per thread (each worker keeps a reusable arena).
     const cpu_count = std.Thread.getCpuCount() catch 4;
     const worker_bytes = estimatedTileWorkingSet(tile_chunks);
-    const thread_count = bakeWorkerCount(cpu_count, tile_keys.len, settings.requested_threads, settings.memory_budget, worker_bytes);
-    std.debug.print("bakes:   {d} concurrent · {d} MiB budget · ~{d} MiB/worker\n", .{
-        thread_count,
-        settings.memory_budget / MiB,
-        worker_bytes / MiB,
-    });
+    const cache_bytes = linearCacheBudget(loaded, settings.memory_budget);
+    const thread_count = bakeWorkerCount(cpu_count, tile_keys.len, settings.requested_threads, settings.memory_budget -| cache_bytes, worker_bytes);
+    printBakeBudget(thread_count, settings.memory_budget, worker_bytes, cache_bytes);
 
     const tiles_dir = try std.fmt.allocPrint(a, "{s}/tiles", .{out_dir});
     try std.Io.Dir.cwd().createDirPath(init.io, tiles_dir);
@@ -1225,7 +1279,9 @@ fn renderDimension(
         .gz_level = gz_level,
         .mesh_threads = if (thread_count > 1) 1 else 0,
         .lod_cache_dir = lod_cache_dir,
+        .linear_cache_bytes = cache_bytes,
     });
+    defer sh.linear_cache.deinit();
 
     var manifest_tiles: std.ArrayList(TileEntry) = .empty;
     const tile_blocks: i64 = @as(i64, tile_chunks) * 16;
@@ -1250,6 +1306,7 @@ fn renderDimension(
     var ctx: RenderCtx = .{
         .shared = sh,
         .tile_keys = tile_keys,
+        .order = if (world.hasLinear(loaded)) try regionGroupedOrder(a, tile_keys, tile_chunks) else null,
         .results = results,
         .next = &next_tile,
         .done = &done_tiles,
@@ -1319,8 +1376,7 @@ fn renderDimension(
         if (r.err) |e| {
             // One bad tile (a corrupt region, a decode blow-up) must not
             // take down the whole map — render everything else and say so.
-            const tx: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-            const tz: i32 = @bitCast(@as(u32, @truncate(key)));
+            const tx, const tz = world.unpackChunk(key);
             std.debug.print("tile ({d},{d}) failed: {s}\n", .{ tx, tz, @errorName(e) });
             tiles_failed += 1;
             if (first_tile_err == null) first_tile_err = e;
@@ -1692,6 +1748,8 @@ const Shared = struct {
     /// Thread budget for each tile's internal mesh pass: 1 when tiles already
     /// run in parallel, 0 (= all cores) for a single-worker bake.
     mesh_threads: usize,
+    /// Decompressed Linear region frames, shared by every worker.
+    linear_cache: linear.Cache,
 
     locked: LockedAllocator = undefined,
     resolver_lock: std.Io.Mutex = .init,
@@ -1736,6 +1794,8 @@ const SharedConfig = struct {
     gz_level: i32,
     mesh_threads: usize,
     lod_cache_dir: ?[]const u8 = null,
+    /// Budget for decompressed Linear frames (0 = cache nothing).
+    linear_cache_bytes: usize = 0,
 };
 
 /// Build the long-lived bake context once: model resolver (+ memo), texture
@@ -1757,6 +1817,7 @@ fn setupShared(io: std.Io, a: std.mem.Allocator, assets: []const u8, loaded: []c
         .gz_level = cfg.gz_level,
         .mesh_threads = cfg.mesh_threads,
         .lod_cache_dir = cfg.lod_cache_dir,
+        .linear_cache = .init(io, std.heap.smp_allocator, cfg.linear_cache_bytes),
     };
     sh.locked = .{ .child = a, .io = io };
     sh.sa = sh.locked.allocator();
@@ -1778,6 +1839,9 @@ fn setupShared(io: std.Io, a: std.mem.Allocator, assets: []const u8, loaded: []c
 const RenderCtx = struct {
     shared: *Shared,
     tile_keys: []const u64,
+    /// Bake order as indices into `tile_keys` (null: in order). Results still
+    /// land in each tile's own slot.
+    order: ?[]const u32 = null,
     results: []TileResult,
     next: *std.atomic.Value(usize),
     /// Count of finished tiles (any outcome) — drives the plain-text
@@ -1828,8 +1892,9 @@ fn tileWorker(ctx: *RenderCtx) void {
     var tile_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer tile_arena.deinit();
     while (true) {
-        const idx = ctx.next.fetchAdd(1, .monotonic);
-        if (idx >= ctx.tile_keys.len) return;
+        const n = ctx.next.fetchAdd(1, .monotonic);
+        if (n >= ctx.tile_keys.len) return;
+        const idx: usize = if (ctx.order) |o| o[n] else n;
         _ = tile_arena.reset(.retain_capacity);
         renderOneTile(ctx, tile_arena.allocator(), idx) catch |e| {
             ctx.results[idx].err = e;
@@ -1862,8 +1927,7 @@ fn tileWorker(ctx: *RenderCtx) void {
 /// Render tile `idx` of a batch run into its result slot.
 fn renderOneTile(ctx: *RenderCtx, ta: std.mem.Allocator, idx: usize) !void {
     const key = ctx.tile_keys[idx];
-    const tx: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-    const tz: i32 = @bitCast(@as(u32, @truncate(key)));
+    const tx, const tz = world.unpackChunk(key);
     // The pyramid consumes every tile's colour map, so retain it (`cmap = true`).
     try bakeTile(ctx.shared, ta, tx, tz, true, &ctx.results[idx]);
 }
@@ -1902,7 +1966,7 @@ fn bakeTileFromRegions(
     const cz1 = (tz + 1) * tile_chunks;
 
     const t_r0 = std.Io.Timestamp.now(io, .awake);
-    var g = try world.assembleWindow(ta, io, regions, cx0, cz0, cx1, cz1, &res.stats, null);
+    var g = try world.assembleWindow(ta, io, regions, &sh.linear_cache, cx0, cz0, cx1, cz1, &res.stats, null);
     res.read_ms = t_r0.durationTo(std.Io.Timestamp.now(io, .awake)).toMilliseconds();
     // The nether's lid comes off before anything else touches the grid, so the
     // roof is never lit, meshed, or colour-mapped — the cut saves work rather
@@ -2035,8 +2099,7 @@ fn writeColorMapCache(io: std.Io, a: std.mem.Allocator, dir: []const u8, level: 
 }
 
 fn readColorMapCache(io: std.Io, a: std.mem.Allocator, dir: []const u8, level: u5, key: u64) !lowres.ColorMap {
-    const x: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-    const z: i32 = @bitCast(@as(u32, @truncate(key)));
+    const x, const z = world.unpackChunk(key);
     const path = try colorMapCachePath(a, dir, level, x, z);
     const data = try std.Io.Dir.cwd().readFileAlloc(io, path, a, .unlimited);
     return lowres.parseCache(a, data);
@@ -2047,8 +2110,7 @@ fn deleteColorMapLevel(io: std.Io, dir: []const u8, level: u5, keys: []const u64
     defer scratch.deinit();
     for (keys) |key| {
         _ = scratch.reset(.retain_capacity);
-        const x: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-        const z: i32 = @bitCast(@as(u32, @truncate(key)));
+        const x, const z = world.unpackChunk(key);
         const path = colorMapCachePath(scratch.allocator(), dir, level, x, z) catch continue;
         std.Io.Dir.cwd().deleteFile(io, path) catch {};
     }
@@ -2085,8 +2147,7 @@ fn buildLowresPyramid(
         const lvl_blocks = tile_blocks << level;
         var parents = std.AutoHashMap(u64, [2][2]?u64).init(a);
         for (current) |key| {
-            const x: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-            const z: i32 = @bitCast(@as(u32, @truncate(key)));
+            const x, const z = world.unpackChunk(key);
             const px = @divFloor(x, 2);
             const pz = @divFloor(z, 2);
             const qx: usize = @intCast(x - px * 2);
@@ -2113,8 +2174,7 @@ fn buildLowresPyramid(
                     }
                 }
             }
-            const px: i32 = @bitCast(@as(u32, @truncate(entry.key_ptr.* >> 32)));
-            const pz: i32 = @bitCast(@as(u32, @truncate(entry.key_ptr.*)));
+            const px, const pz = world.unpackChunk(entry.key_ptr.*);
             const parent = try lowres.downsample(
                 sa,
                 refs,
@@ -2140,8 +2200,7 @@ fn buildLowresPyramid(
         for (next) |key| {
             _ = scratch.reset(.free_all);
             const sa = scratch.allocator();
-            const px: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-            const pz: i32 = @bitCast(@as(u32, @truncate(key)));
+            const px, const pz = world.unpackChunk(key);
             const center = try readColorMapCache(io, sa, cache_dir, level, key);
             var right: ?lowres.ColorMap = if (next_index.contains(world.packChunk(px + 1, pz)))
                 try readColorMapCache(io, sa, cache_dir, level, world.packChunk(px + 1, pz))
@@ -2650,6 +2709,8 @@ fn createRegionSnapshot(
     centre_cz: i32,
     tile_chunks: i32,
     known_metadata_revision: ?u64,
+    /// The catalog this one replaces, whose unchanged entries are reused.
+    previous: []const world.LoadedRegion,
 ) !*RegionSnapshot {
     // Capture the cheap gate before loading tables. If Minecraft saves during
     // construction, the next poll observes a different gate and retries; doing
@@ -2664,7 +2725,7 @@ fn createRegionSnapshot(
     snapshot.arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     errdefer snapshot.arena.deinit();
     const a = snapshot.arena.allocator();
-    const loaded = try world.loadRegions(a, io, region_dir);
+    const loaded = try world.loadRegions(a, io, region_dir, previous);
     const bounds = world.populatedBounds(loaded);
     const populated = if (bounds.count == 0)
         std.AutoHashMap(u64, void).init(a)
@@ -2674,8 +2735,7 @@ fn createRegionSnapshot(
     var region_revisions = try world.indexRegionRevisions(a, loaded);
     var tile_revisions = std.AutoHashMap(u64, u64).init(a);
     for (tile_keys) |key| {
-        const tx: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-        const tz: i32 = @bitCast(@as(u32, @truncate(key)));
+        const tx, const tz = world.unpackChunk(key);
         try tile_revisions.put(key, world.tileRevisionIndexed(&region_revisions, tx, tz, tile_chunks));
     }
     region_revisions.deinit();
@@ -2894,7 +2954,9 @@ const LiveServer = struct {
         self.mutex.unlock(io);
         if (metadata_unchanged) return;
 
-        const candidate = createRegionSnapshot(io, region_dir, self.radius, self.centre_cx, self.centre_cz, self.sh.tile_chunks, metadata_revision) catch |e| {
+        const previous = self.acquireSnapshot();
+        defer if (previous) |p| self.releaseSnapshot(p);
+        const candidate = createRegionSnapshot(io, region_dir, self.radius, self.centre_cx, self.centre_cz, self.sh.tile_chunks, metadata_revision, if (previous) |p| p.loaded else &.{}) catch |e| {
             self.mutex.lockUncancelable(io);
             self.scanning = false;
             self.mutex.unlock(io);
@@ -3454,8 +3516,7 @@ fn prebakeOne(self: *LiveServer) bool {
         const revision = if (snapshot) |current| current.tile_revisions.get(key).? else 0;
         if (self.baked.get(key)) |cached| if (cached.revision == revision) continue;
         if (self.baking.contains(key)) continue;
-        const tx: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-        const tz: i32 = @bitCast(@as(u32, @truncate(key)));
+        const tx, const tz = world.unpackChunk(key);
         const d = nearestFocusDistance(focus, tx, tz);
         if (d < best_d) {
             best_d = d;
@@ -3482,8 +3543,7 @@ fn prebakeOne(self: *LiveServer) bool {
     self.bake_slots.waitUncancelable(io);
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
-    const tx: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-    const tz: i32 = @bitCast(@as(u32, @truncate(key)));
+    const tx, const tz = world.unpackChunk(key);
     var res: TileResult = .{};
     const baked = bakeTileFromRegions(self.sh, arena.allocator(), regions, tx, tz, self.lod_dir != null, &res);
     self.bake_slots.post(io);
@@ -3567,9 +3627,10 @@ fn rebuildLiveLod(self: *LiveServer) !i64 {
             };
             continue;
         }
+        const tx, const tz = world.unpackChunk(key.*);
         sources.append(a, .{
-            .tx = @bitCast(@as(u32, @truncate(key.* >> 32))),
-            .tz = @bitCast(@as(u32, @truncate(key.*))),
+            .tx = tx,
+            .tz = tz,
             .bytes = 0,
         }) catch {
             ok = false;
@@ -3910,8 +3971,7 @@ fn liveManifest(self: *LiveServer, arena: std.mem.Allocator) ![]const u8 {
     };
     var done: usize = 0;
     for (tile_keys, tiles) |key, *t| {
-        const tx: i32 = @bitCast(@as(u32, @truncate(key >> 32)));
-        const tz: i32 = @bitCast(@as(u32, @truncate(key)));
+        const tx, const tz = world.unpackChunk(key);
         const revision = if (snapshot) |current_snapshot| current_snapshot.tile_revisions.get(key).? else 0;
         const cached = self.baked.get(key);
         const current = if (cached) |entry| entry.revision == revision else false;
@@ -4158,12 +4218,9 @@ fn runLiveMode(init: std.process.Init, a: std.mem.Allocator, args: []const []con
 
     const cpu_count = std.Thread.getCpuCount() catch 4;
     const worker_bytes = estimatedTileWorkingSet(tile_chunks);
-    const bake_count = bakeWorkerCount(cpu_count, tile_keys.len, requested_threads, memory_budget, worker_bytes);
-    std.debug.print("bakes:   {d} concurrent · {d} MiB budget · ~{d} MiB/worker\n", .{
-        bake_count,
-        memory_budget / MiB,
-        worker_bytes / MiB,
-    });
+    const cache_bytes = linearCacheBudget(wl.loaded, memory_budget);
+    const bake_count = bakeWorkerCount(cpu_count, tile_keys.len, requested_threads, memory_budget -| cache_bytes, worker_bytes);
+    printBakeBudget(bake_count, memory_budget, worker_bytes, cache_bytes);
 
     // Where each baked tile spills its lowres colour map. Reused across
     // restarts (see `openLiveLodDir`), which is what lets a restarted session
@@ -4196,6 +4253,7 @@ fn runLiveMode(init: std.process.Init, a: std.mem.Allocator, args: []const []con
         // several tile fetches (browser connections) at once.
         .mesh_threads = 1,
         .lod_cache_dir = lod_dir,
+        .linear_cache_bytes = cache_bytes,
     });
 
     const tiles_dir = try std.fmt.allocPrint(a, "{s}/tiles", .{out_dir});
@@ -4231,7 +4289,7 @@ fn runLiveMode(init: std.process.Init, a: std.mem.Allocator, args: []const []con
     var known = std.AutoHashMap(u64, void).init(sh.sa);
     for (tile_keys) |key| try known.put(key, {});
     const region_snapshot = if (server_mode)
-        try createRegionSnapshot(init.io, wl.region_dir, radius, wl.centre_cx, wl.centre_cz, tile_chunks, null)
+        try createRegionSnapshot(init.io, wl.region_dir, radius, wl.centre_cx, wl.centre_cz, tile_chunks, null, wl.loaded)
     else
         null;
     server.* = .{
@@ -4270,8 +4328,7 @@ fn runLiveMode(init: std.process.Init, a: std.mem.Allocator, args: []const []con
     if (seed_keys.len > 0) {
         var seed = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer seed.deinit();
-        const tx: i32 = @bitCast(@as(u32, @truncate(seed_keys[0] >> 32)));
-        const tz: i32 = @bitCast(@as(u32, @truncate(seed_keys[0])));
+        const tx, const tz = world.unpackChunk(seed_keys[0]);
         const regions = if (region_snapshot) |snapshot| snapshot.loaded else sh.loaded;
         const revision = if (region_snapshot) |snapshot| snapshot.tile_revisions.get(seed_keys[0]).? else 0;
         var res: TileResult = .{};
@@ -4629,15 +4686,11 @@ fn runHisto(init: std.process.Init, a: std.mem.Allocator, args: []const []const 
     const bytes = try std.Io.Dir.cwd().readFileAlloc(init.io, path, a, .unlimited);
     std.debug.print("region file: {s} ({d} bytes)\n", .{ path, bytes.len });
 
-    const reg = region.Region.fromBytes(bytes);
-    const raw = (try reg.rawChunk(lx, lz)) orelse {
+    const reg = try region.File.fromBytes(a, bytes);
+    const ch = (try grid.decodeChunk(a, reg, lx, lz)) orelse {
         std.debug.print("chunk ({d},{d}) is absent in this region\n", .{ lx, lz });
         return;
     };
-    const chunk_nbt = try region.decompress(a, raw);
-    var parser = nbt.Parser{ .buf = chunk_nbt, .arena = a };
-    const root = try parser.parseRoot();
-    const ch = try chunk.decode(a, root);
 
     std.debug.print("chunk ({d},{d}): DataVersion={d}, {d} sections\n", .{
         ch.x, ch.z, ch.data_version, ch.sections.len,
@@ -4684,7 +4737,7 @@ fn runBiomes(init: std.process.Init, a: std.mem.Allocator, args: []const []const
     }
 
     const bytes = try std.Io.Dir.cwd().readFileAlloc(init.io, path, a, .unlimited);
-    const reg = region.Region.fromBytes(bytes);
+    const reg = try region.File.fromBytes(a, bytes);
 
     var hist = std.StringHashMap(u64).init(a);
     var sections: u64 = 0;
@@ -4692,11 +4745,7 @@ fn runBiomes(init: std.process.Init, a: std.mem.Allocator, args: []const []const
     while (cz <= cz1) : (cz += 1) {
         var cx: u32 = cx0;
         while (cx <= cx1) : (cx += 1) {
-            const raw = (try reg.rawChunk(@intCast(cx), @intCast(cz))) orelse continue;
-            const chunk_nbt = try region.decompress(a, raw);
-            var parser = nbt.Parser{ .buf = chunk_nbt, .arena = a };
-            const root = try parser.parseRoot();
-            const ch = try chunk.decode(a, root);
+            const ch = (try grid.decodeChunk(a, reg, @intCast(cx), @intCast(cz))) orelse continue;
             for (ch.sections) |s| {
                 if (s.biome_names.len == 0) continue;
                 sections += 1;
@@ -4753,6 +4802,9 @@ test {
     _ = biome;
     _ = lang;
     _ = world;
+    _ = region;
+    _ = linear;
+    _ = compress;
     _ = serve;
     _ = discovery;
 }

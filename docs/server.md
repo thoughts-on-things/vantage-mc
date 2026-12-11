@@ -485,7 +485,13 @@ body-size, header-size, idle-timeout, TLS, and audit policy at the edge proxy.
 
 ## Current boundaries
 
-- Java Edition Anvil saves are supported. One session streams one dimension:
+- Java Edition saves are supported, in Anvil (`.mca`) or Linear (`.linear`,
+  v1 and v2, as Pumpkin, LinearPaper and Leaf write) region files. The Linear
+  frame cache is sized at startup, so restart the sidecar after converting a
+  live world from Anvil to Linear. Frames being read sit on top of that
+  cache: each concurrent Linear v1 bake can hold up to four decompressed regions
+  (often 20–100+ MiB each on dense worlds), so leave headroom over
+  `--memory` on v1 worlds. One session streams one dimension:
   `--dimension nether` (default: the overworld) picks which, and the manifest
   names it. Serving several at once should arrive as explicit world IDs rather
   than filesystem parameters supplied by a client — for now, run one sidecar

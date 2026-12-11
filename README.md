@@ -114,7 +114,7 @@ Vantage finds an installed Minecraft client jar automatically when extracting as
 | **Nether and End too** | All three dimensions in one viewer. The Nether renders with its roof taken off. |
 | **Biomes, light and flight** | Press <kbd>B</kbd> for the biome layer, change the time of day, or fly through the world with WASD. |
 | **Private** | Everything runs on your machine. Your save is never uploaded or modified. |
-| **Vanilla worlds** | Works on plain Java Edition saves. No mods or gameplay plugins. |
+| **Vanilla worlds** | Works on plain Java Edition saves, in vanilla Anvil or the smaller Linear format (Pumpkin, LinearPaper, Leaf). No mods or gameplay plugins. |
 
 <div align="center">
   <img src="./docs/render-biomes.jpg" width="100%" alt="The biome layer: terrain painted by biome, with a clickable legend listing each biome's share of the world" />

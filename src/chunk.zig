@@ -82,6 +82,14 @@ fn bitsFor(n: usize, min_bits: u6) u6 {
     return b;
 }
 
+/// Parse a chunk's uncompressed NBT and decode it. `nbt_bytes` must outlive
+/// the result (names alias it), so callers keep it in the same `arena`.
+pub fn decodeNbt(arena: std.mem.Allocator, nbt_bytes: []const u8) !Chunk {
+    var parser = nbt.Parser{ .buf = nbt_bytes, .arena = arena };
+    const root = try parser.parseRoot();
+    return decode(arena, root);
+}
+
 /// Decode a parsed chunk root compound into sections. All allocations come from
 /// `arena`; names alias the NBT buffer (also arena-owned), so nothing is copied.
 pub fn decode(arena: std.mem.Allocator, root: []const nbt.Entry) Error!Chunk {

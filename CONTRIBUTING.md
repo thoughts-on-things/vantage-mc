@@ -10,7 +10,7 @@ reports, and PRs are all welcome.
 | `src/` | The native generator (Zig): region/NBT parsing, model resolver, mesher, tile encoder |
 | `web/` | The `@thoughts-on-things/vantage-mc` npm package (tile decoder, three.js renderer, React components) and its demo app |
 | `desktop/` | Tauri 2 app for Windows, macOS, and Linux: React/Vite frontend, Rust host, and bundled Zig sidecar |
-| `vendor/` | Vendored C libraries (libdeflate, stb_image) — don't edit, update wholesale |
+| `vendor/` | Vendored C libraries (libdeflate, zstd, stb_image) — don't edit, update wholesale |
 
 ## Dev setup
 
@@ -82,6 +82,16 @@ main island with obsidian spires, outer islands and chorus plants over the
 void. It is deterministic (same flags, same bytes), so it is a fair thing to
 measure against. `--chunks 32` gives a bigger one that exercises the LOD
 pyramid and is a reasonable performance test.
+
+To test the Linear region format, convert it (v1 by default; `--version 2
+--grid N` for Pumpkin's bucketed v2). The Linear copy renders the same map as
+the Anvil one. The files still differ, because Linear worlds bake tiles in
+region-grouped order, which numbers biomes and texture layers differently.
+
+```sh
+node scripts/mca-to-linear.mjs .vantage-dev/fixture .vantage-dev/fixture-linear
+zig-out/bin/vantage render .vantage-dev/fixture-linear --out web/public
+```
 
 ### Web package
 
